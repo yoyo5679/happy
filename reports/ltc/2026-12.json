@@ -1,0 +1,13 @@
+{
+  "period": "2026-12",
+  "from": "2026-10-01",
+  "to": "2026-11-30",
+  "status": "complete_with_warnings",
+  "scanned": 680,
+  "added": 70,
+  "updated": 1,
+  "unresolved": 783,
+  "startedAt": "2026-12-01T16:08:17.544Z",
+  "completedAt": "2026-12-01T16:16:46.987Z",
+  "error": null
+}
