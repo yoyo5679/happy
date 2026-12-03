@@ -19,6 +19,10 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: Verify primary product range
+        run: |
+          node scripts/catalog/check_primary_products.cjs
+          node scripts/catalog/check_specifications.cjs
       - run: npm audit --omit=dev --audit-level=high
       - name: Verify API authorization and search behavior
         run: |

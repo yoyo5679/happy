@@ -12,16 +12,19 @@
 | `/recommend` | 예전 질문형 '집 맞춤' 주소 → `/rooms`로 자동 연결 |
 | `/partner` | 방문요양기관 선생님용 도우미 (도구 모음, 품목별 내구연한·급여한도, 본인부담률 표) |
 | `/budget` | 예산으로 세트 짜기 (160만원 중 쓸 금액 + 필요한 묶음 → 선택한 예산 기준 실속형(가장 합리적인 모델)·표준형(실속형과 예산의 중간)·든든형(예산에 가장 가깝게, 수량은 `QTY_CAP` 급여 수량 한도 안에서) 세트, 대여는 기본 3개월, `?c=품목,품목`·`?g=묶음`·`?b=금액`으로 미리 채우기) |
-| `/catalog` | 해피케어몰 진열 상품 전체(344개 모델) + 본인부담률(15/9/6/0%)별 본인부담금 |
+| `/catalog` | 제품관리대장과 쇼핑몰을 대조한 주력상품 + 본인부담률(15/9/6/0%)별 본인부담금 |
 
 ## 상품 데이터
 
-**쇼핑몰(happycaremall.com)에 진열된 상품이 기준**입니다. 모든 상품 카드는 쇼핑몰의 해당 상품 페이지로 바로 연결됩니다.
+**제품관리대장에 등장하면서 쇼핑몰(happycaremall.com)에 등록되고 품절이 아닌 상품만 노출**합니다. 모든 상품 카드는 쇼핑몰의 해당 상품 페이지로 바로 연결됩니다. 2026-12-04 대조 결과 46개 모델을 적용했습니다.
 
-- **`src/data/products.json`** — 쇼핑몰 상품 엑셀에서 생성. 모델별 대여(월)/구입 가격, 상품 URL, 품절 여부, 이미지
-  - 카탈로그와 모델명이 일치하는 상품(259개)은 급여코드와 카탈로그 사진(`public/products/`)을 붙였고, 나머지는 쇼핑몰 대표 이미지를 씁니다.
-  - 품절 상품은 추천 결과에 나오지 않고, 전체 모델 페이지에서는 맨 뒤에 "품절"로 표시됩니다.
+- **`src/data/products.json`** — 관리대장과 쇼핑몰 데이터를 대조한 주력 모델. 모델별 대여(월)/구입 가격, 상품 URL, 이미지
+  - 기존 급여코드·카탈로그 사진·치수 연결을 유지합니다. 이름이 유사하다는 이유만으로 다른 모델을 연결하지 않습니다.
+  - 품절 상품은 전체 상품·추천·예산 세트·크기 비교에서 제외합니다.
+  - 대장 등장 빈도로 순서를 정하며, 월별 대여가 반복되므로 판매 수량이나 판매 순위로 표시하지 않습니다. 날짜 범위가 혼재한 원본은 임의의 6개월로 잘라 내지 않습니다.
+  - 과거 단가는 현재 구입가/월 대여가를 덮어쓰지 않습니다. 거래 날짜·단가·빈도 원본은 공개 저장소/사이트에 업로드하지 않습니다.
   - 본인부담금은 쇼핑몰과 같이 10원 미만 절사합니다.
+- **`src/data/primary-product-ids.json`** — 관리대장과 연결된 모델의 순서. 쇼핑몰 데이터를 다시 생성할 때도 이 범위를 유지합니다. 현재 품절인 모델은 판매 재개 시 새 쇼핑몰 엑셀 기준으로 복귀할 수 있습니다.
 - **`src/data/products.ts`** — 품목 이름/설명, 결과 화면에 먼저 보여줄 상품(`featured`) 지정
 
 ## 상품 갱신 (쇼핑몰 상품을 추가·수정했을 때)
@@ -30,6 +33,15 @@
 
 ```bash
 python3 scripts/catalog/build_from_mall.py 상품목록.xlsx scripts/catalog/catalog.json src/data/products.json
+```
+
+주력상품 대장을 교체할 때는 먼저 전체 쇼핑몰 상품 스냅샷을 준비한 뒤 실행합니다. 원본 엑셀과 내부 대조 보고서는 공개 저장소 밖에 보관합니다.
+
+```bash
+python3 scripts/catalog/build_from_ledger.py /private/제품관리대장.xlsx /private/mall-products.json src/data/products.json --report /private/reconciliation.json
+python3 scripts/catalog/check_ledger_selection.py
+node scripts/catalog/check_primary_products.cjs
+node scripts/catalog/check_specifications.cjs
 ```
 
 `scripts/catalog/catalog.json`은 이로움케어 카탈로그 PDF에서 추출한 급여코드·가격 데이터이고(`parse_prices.py`, `extract_images.py`로 생성), 쇼핑몰 상품과 모델명으로 매칭하는 데 씁니다.
