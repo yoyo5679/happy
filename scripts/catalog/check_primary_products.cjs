@@ -27,7 +27,13 @@ for(const item of data) {
     assert.equal(new URL(listing.url).hostname,'happycaremall.com');
   }
 }
-assert(!data.some(p=>p.name==='Clean49'||p.name==='DCC1WA1A(코모랄)'||p.name==='WS950'));
+assert(!data.some(p=>p.name==='DCC1WA1A(코모랄)'||p.name==='WS950'));
+const clean49=data.find(p=>p.name==='Clean49');
+assert(clean49);
+assert.equal(clean49.buy.soldOut,false);
+assert.equal(clean49.buy.price,657000);
+assert.equal(new URL(clean49.buy.url).searchParams.get('idx'),'1118');
+assert(p.productsFor('bathChair',3).some(p=>p.id===clean49.id));
 assert.equal(p.productsFor('electricBed',1)[0].name,'NY(S)-II');
 assert.equal(data[2].name,'천년BED ST-30');
 assert.equal(data.filter(p=>p.name==='천년BED ST-30').length,1);

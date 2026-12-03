@@ -11,6 +11,7 @@ import io, json, os, re, sys, unicodedata, urllib.request
 from pathlib import Path
 import openpyxl
 from PIL import Image
+from stock_overrides import apply_stock_overrides, load_stock_overrides
 
 xlsx, catalog_path, out = sys.argv[1], sys.argv[2], sys.argv[3]
 
@@ -138,6 +139,8 @@ def save_local(p):
 
 
 selection_path = Path(__file__).resolve().parents[2] / "src/data/primary-product-ids.json"
+stock_overrides = load_stock_overrides()
+result = [apply_stock_overrides(p, stock_overrides) for p in result]
 if selection_path.exists():
     # A fresh mall export must not silently restore models outside the primary range.
     selected_ids = json.loads(selection_path.read_text())
