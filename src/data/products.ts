@@ -1,4 +1,4 @@
-// 상품 데이터: 해피케어몰 진열 상품 (products.json)
+// 상품 데이터: 제품관리대장과 해피케어몰 등록 상품을 대조한 주력상품 (products.json)
 // 가격은 쇼핑몰 급여가/월 대여가이며, 본인부담금은 부담률을 곱해 10원 미만 절사합니다.
 import data from "./products.json";
 import { site } from "@/config/site";
@@ -72,12 +72,23 @@ export type Product = {
   buy?: Listing;
 };
 
-// 쇼핑몰 상품 엑셀 + 카탈로그로 생성 (scripts/catalog/build_from_mall.py)
+// 관리대장의 등장 빈도 순. 반복 대여 기록은 판매 수량을 뜻하지 않습니다.
+// 구입/대여 가격·상품 URL·치수 연결용 ID는 쇼핑몰 등록 데이터를 유지합니다.
 export const products = data as Product[];
 
 export const isSoldOut = (p: Product) => [p.rent, p.buy].every((l) => !l || l.soldOut);
 
-/** 결과 화면에 먼저 보여줄 상품 (id). 지정하지 않은 카테고리는 쇼핑몰 진열 순서대로 노출. */
+/** 품목 중복 없이 주력 모델을 먼저 노출. 무작위 추천으로 순서가 바뀌지 않습니다. */
+export function primaryPicks(exclude: CategoryKey[] = [], limit = 6): Product[] {
+  const seen = new Set<CategoryKey>(exclude);
+  return products.filter((p) => {
+    if (isSoldOut(p) || seen.has(p.category)) return false;
+    seen.add(p.category);
+    return true;
+  }).slice(0, Math.max(0, limit));
+}
+
+/** 결과 화면에 먼저 보여줄 상품 (id). 미지정 품목은 주력상품 순서로 노출. */
 export const featured: Partial<Record<CategoryKey, string[]>> = {
   // electricBed: ["S03090200002"],
 };

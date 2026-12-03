@@ -6,10 +6,11 @@ import { sizeRows as rows, sizeFields as fields, specValue, comparableValue } fr
 import { RatePicker } from "@/components/RatePicker";
 const normalize = (s: string) => s.toLowerCase().replace(/[^a-z0-9가-힣]/g, "");
 const cats = Object.keys(categories).filter(c => rows.some(r => r.category === c)) as CategoryKey[];
+const initialCat = cats.includes("walker") ? "walker" : cats[0];
 export function SizeList() {
-  const [cat,setCat] = useState<CategoryKey>("walker");
+  const [cat,setCat] = useState<CategoryKey>(initialCat);
   const [query,setQuery] = useState("");
-  const [verified,setVerified] = useState(true);
+  const [verified,setVerified] = useState(() => rows.some(r => r.category === initialCat && r.spec));
   const [sort,setSort] = useState("default");
   const [rate,setRate] = useState(.15);
   const [selected,setSelected] = useState<string[]>([]);
@@ -17,7 +18,7 @@ export function SizeList() {
   const comparisonDialog = useRef<HTMLDialogElement>(null);
   const [message,setMessage] = useState("");
   useEffect(() => {
-    const read = () => { const c = location.hash.slice(1); if(c === "category_1") setCat("walker"); else if(cats.includes(c as CategoryKey)) {setCat(c as CategoryKey);setVerified(rows.some(r => r.category === c && r.spec));} };
+    const read = () => { const hash = location.hash.slice(1); const c = hash === "category_1" ? "walker" : hash; if(cats.includes(c as CategoryKey)) {setCat(c as CategoryKey);setVerified(rows.some(r => r.category === c && r.spec));} };
     read(); window.addEventListener("hashchange",read); return () => window.removeEventListener("hashchange",read);
   },[]);
   const list = rows.filter(r => (query ? normalize(r.name + " " + (r.product.code ?? "") + " " + r.id).includes(normalize(query)) : r.category === cat) && (!verified || r.spec)).sort((a,b) => sort === "weight" ? comparableValue(a,"weight") - comparableValue(b,"weight") : sort === "width" ? comparableValue(a,"width") - comparableValue(b,"width") : Number(!a.spec) - Number(!b.spec));

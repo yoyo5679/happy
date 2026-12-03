@@ -8,6 +8,7 @@ usage: python build_from_mall.py <mall.xlsx> <catalog.json> <out.json>
 - 카탈로그와 모델명이 일치하면 급여코드·추출 이미지를 붙이고 가격을 교차 검증
 """
 import io, json, os, re, sys, unicodedata, urllib.request
+from pathlib import Path
 import openpyxl
 from PIL import Image
 
@@ -136,11 +137,29 @@ def save_local(p):
         print("image download failed:", p["name"], e)
 
 
+selection_path = Path(__file__).resolve().parents[2] / "src/data/primary-product-ids.json"
+if selection_path.exists():
+    # A fresh mall export must not silently restore models outside the primary range.
+    selected_ids = json.loads(selection_path.read_text())
+    by_id = {p["id"]: p for p in result}
+    result = []
+    for product_id in selected_ids:
+        p = by_id.get(product_id)
+        if not p:
+            continue
+        p = dict(p)
+        for kind in ("buy", "rent"):
+            if p.get(kind, {}).get("soldOut"):
+                del p[kind]
+        if p.get("buy") or p.get("rent"):
+            result.append(p)
+
 for p in result:
     save_local(p)
 
 order = list(CATS.values())
-result.sort(key=lambda p: (order.index(p["category"]), all(v["soldOut"] for v in (p.get("rent"), p.get("buy")) if v)))
+if not selection_path.exists():
+    result.sort(key=lambda p: (order.index(p["category"]), all(v["soldOut"] for v in (p.get("rent"), p.get("buy")) if v)))
 with open(out, "w", encoding="utf-8") as f:
     f.write("[\n" + ",\n".join(json.dumps(x, ensure_ascii=False) for x in result) + "\n]\n")
 print(len(listings), "listings →", len(result), "products", {k: v for k, v in report.items() if k != "priceMismatch"})

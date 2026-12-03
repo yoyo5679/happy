@@ -7,7 +7,7 @@ import { ContactCta } from "@/components/ContactCta";
 import { categories, categoryGroups, isSoldOut, products, type CategoryKey } from "@/data/products";
 
 const count = (c: CategoryKey) => products.filter((p) => p.category === c).length;
-const groups = categoryGroups.map((g) => ({ ...g, items: g.items.filter((c) => count(c) > 0) }));
+const groups = categoryGroups.map((g) => ({ ...g, items: g.items.filter((c) => count(c) > 0) })).filter((g) => g.items.length > 0);
 const groupOf = (c: CategoryKey) => groups.find((g) => g.items.includes(c)) ?? groups[0];
 
 export function CatalogBrowser() {
@@ -31,7 +31,7 @@ export function CatalogBrowser() {
     <>
       <div className="page-title">
         <h1>🛒 복지용구 전체 상품</h1>
-        <p className="muted">장기요양 등급이 있으면 아래 본인부담금만 내고 구입·대여할 수 있어요.</p>
+        <p className="muted">해피케어 주력상품을 모았어요. 장기요양 등급이 있으면 아래 본인부담금으로 구입·대여할 수 있어요.</p>
       </div>
 
       <a href="/budget" className="hero-banner">
