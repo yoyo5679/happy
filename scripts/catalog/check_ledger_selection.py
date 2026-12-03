@@ -1,6 +1,7 @@
 """Regression checks without loading or publishing the user's transaction ledger."""
 import unittest
 from build_from_ledger import select
+from stock_overrides import apply_stock_overrides
 
 
 class LedgerSelection(unittest.TestCase):
@@ -49,6 +50,19 @@ class LedgerSelection(unittest.TestCase):
         duplicate = {"id": "a", "category": "cane", "name": "BS"}
         with self.assertRaises(ValueError):
             select([{"품목명": "지팡이", "제품명": "BS"}], [duplicate, duplicate])
+
+    def test_owner_confirmed_stock_survives_old_mall_export(self):
+        mall = [{"id": "m1118", "category": "bathChair", "name": "Clean49", "buy": {"price": 657000, "soldOut": True}},
+                {"id": "other", "category": "bathChair", "name": "other", "buy": {"price": 100, "soldOut": True}}]
+        rows = [{"품목명": "목욕의자", "제품명": "Clean49"}, {"품목명": "목욕의자", "제품명": "other"}]
+        overrides = {"m1118": {"buy": False, "rent": False}, "absent": {"buy": False}}
+        products, ids, report = select(rows, mall, overrides)
+        self.assertEqual([p["id"] for p in products], ["m1118"])
+        self.assertEqual(products[0]["buy"], {"price": 657000, "soldOut": False})
+        self.assertNotIn("rent", products[0])
+        self.assertTrue(mall[0]["buy"]["soldOut"])
+        # The same correction is used by the mall-import path and changes no other fields.
+        self.assertEqual(apply_stock_overrides(mall[0], overrides), products[0])
 
 
 if __name__ == "__main__":

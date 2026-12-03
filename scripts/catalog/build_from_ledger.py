@@ -14,6 +14,7 @@ import re
 import unicodedata
 
 import openpyxl
+from stock_overrides import apply_stock_overrides, load_stock_overrides
 
 ROOT = Path(__file__).resolve().parents[2]
 CATEGORIES = {
@@ -37,7 +38,7 @@ def normalize(value):
     return re.sub(r"[^a-z0-9가-힣]", "", unicodedata.normalize("NFKC", value).lower())
 
 
-def select(rows, mall):
+def select(rows, mall, stock_overrides=None):
     counts = collections.Counter()
     for row in rows:
         name, category = row.get("제품명"), row.get("품목명")
@@ -67,6 +68,7 @@ def select(rows, mall):
     selected = dict(sorted(selected.items(), key=lambda pair: -model_counts[pair[0]]))
     available = []
     for p in selected.values():
+        p = apply_stock_overrides(p, stock_overrides or {})
         for kind in ("rent", "buy"):
             if p.get(kind, {}).get("soldOut"):
                 del p[kind]
@@ -91,7 +93,7 @@ def main():
     if not {"품목명", "제품명", "일자", "단가"}.issubset(headers):
         raise ValueError("Unexpected ledger columns")
     rows = [dict(zip(headers, row)) for row in iterator]
-    available, ids, report = select(rows, json.loads(Path(args.mall).read_text()))
+    available, ids, report = select(rows, json.loads(Path(args.mall).read_text()), load_stock_overrides())
     if not available:
         raise ValueError("No available mall products matched; output left unchanged")
     Path(args.output).write_text("[\n" + ",\n".join(json.dumps(p, ensure_ascii=False) for p in available) + "\n]\n")
