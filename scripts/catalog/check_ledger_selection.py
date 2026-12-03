@@ -10,10 +10,24 @@ class LedgerSelection(unittest.TestCase):
         rows = [{"품목명": "전동침대", "제품명": "NY(S)-Ⅱ", "단가": 1}] * 3
         rows += [{"품목명": "전동침대", "제품명": "천연BED ST-3", "단가": 76200}]
         products, ids, report = select(rows, mall)
-        self.assertEqual(ids, ["a"])
-        self.assertEqual(len(products), 1)  # Three rental records are one model, not three units.
+        self.assertEqual(ids, ["a", "b"])
+        self.assertEqual(len(products), 2)  # Repeated rental records remain one model each.
         self.assertEqual(products[0]["rent"]["price"], 79400)
-        self.assertEqual(report[1]["status"], "not_matched")
+        self.assertEqual(report[1]["status"], "matched")
+        self.assertNotIn("occurrences", products[0])
+
+    def test_confirmed_aliases_combine_without_fuzzy_matching(self):
+        mall = [{"id": "a", "category": "electricBed", "name": "NY(S)-II", "rent": {"price": 79400, "soldOut": False}},
+                {"id": "b", "category": "electricBed", "name": "천년BED ST-30", "rent": {"price": 76200, "soldOut": False}}]
+        rows = [{"품목명": "전동침대", "제품명": "NY(S)-Ⅱ"}] * 3
+        rows += [{"품목명": "전동침대", "제품명": "천연BED ST-3"}] * 2
+        rows += [{"품목명": "전동침대", "제품명": "천년BED ST-30"}] * 2
+        rows += [{"품목명": "전동침대", "제품명": "천년BED ST-300"}]
+        products, ids, report = select(rows, mall)
+        self.assertEqual(ids, ["b", "a"])
+        self.assertEqual([p["id"] for p in products], ["b", "a"])
+        self.assertEqual(report[-1]["status"], "not_matched")
+        self.assertEqual(products[0]["rent"]["price"], 76200)
         self.assertNotIn("occurrences", products[0])
 
     def test_stock_and_category(self):
