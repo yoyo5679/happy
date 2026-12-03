@@ -29,6 +29,8 @@ for(const item of data) {
 }
 assert(!data.some(p=>p.name==='Clean49'||p.name==='DCC1WA1A(코모랄)'||p.name==='WS950'));
 assert.equal(p.productsFor('electricBed',1)[0].name,'NY(S)-II');
+assert.equal(data[2].name,'천년BED ST-30');
+assert.equal(data.filter(p=>p.name==='천년BED ST-30').length,1);
 assert.equal(p.productsFor('wheelchair',1)[0].name,'MIRAGE7(22D)-B');
 // Ledger monthly charges must not replace a mall purchase price or create a fake rental URL.
 const mattress=data.find(p=>p.name==='YH-0301');

@@ -25,8 +25,12 @@ CATEGORIES = {
     "지팡이": ["cane"], "성인용보행기": ["walker"], "경사로(실외용)": ["ramp"],
 }
 # Verified against the title of mall listing idx=1289 on 2026-12-04.
-# Similar-looking model numbers (e.g. ST-3 / ST-30) are NOT interchangeable.
-ALIASES = {"편안한덧신양말(공용)": "편안한 덧신양말"}
+# Additional alias explicitly confirmed by the owner on 2026-12-04.
+# Other similar-looking model numbers remain distinct.
+ALIASES = {
+    "편안한덧신양말(공용)": "편안한 덧신양말",
+    "천연BED ST-3": "천년BED ST-30",
+}
 
 
 def normalize(value):
@@ -45,6 +49,7 @@ def select(rows, mall):
     if not counts:
         raise ValueError("Empty ledger")
     selected, report = {}, []
+    model_counts = collections.Counter()
     for (category, name), occurrences in counts.most_common():
         key = normalize(ALIASES.get(name, name))
         matches = [p for p in mall if p["category"] in CATEGORIES[category] and normalize(p["name"]) == key]
@@ -55,7 +60,11 @@ def select(rows, mall):
             p = copy.deepcopy(matches[0])
             item.update(id=p["id"], mallName=p["name"], status="matched")
             selected.setdefault(p["id"], p)
+            model_counts[p["id"]] += occurrences
         report.append(item)
+    # Several confirmed ledger names can refer to one model. Rank their combined
+    # frequency rather than whichever spelling was seen first; do not publish counts.
+    selected = dict(sorted(selected.items(), key=lambda pair: -model_counts[pair[0]]))
     available = []
     for p in selected.values():
         for kind in ("rent", "buy"):
@@ -89,7 +98,7 @@ def main():
     (ROOT / "src/data/primary-product-ids.json").write_text(json.dumps(ids, ensure_ascii=False, indent=2) + "\n")
     if report_path:
         report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
-    print(f"{len(report)} ledger models → {len(available)} available products; {sum(r['status'] == 'not_matched' for r in report)} unmatched")
+    print(f"{len(report)} ledger names → {len(available)} available products; {sum(r['status'] == 'not_matched' for r in report)} unmatched")
 
 
 if __name__ == "__main__":
