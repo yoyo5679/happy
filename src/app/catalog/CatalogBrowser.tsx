@@ -8,7 +8,7 @@ import { categories, categoryGroups, isSoldOut, products, type CategoryKey } fro
 
 const count = (c: CategoryKey) => products.filter((p) => p.category === c).length;
 const groups = categoryGroups.map((g) => ({ ...g, items: g.items.filter((c) => count(c) > 0) })).filter((g) => g.items.length > 0);
-const groupOf = (c: CategoryKey) => groups.find((g) => g.items.includes(c)) ?? groups[0];
+const groupOf = (c: CategoryKey) => groups.find((g) => g.items.includes(c)) ?? categoryGroups.find((g) => g.items.includes(c)) ?? groups[0];
 
 export function CatalogBrowser() {
   const [cat, setCat] = useState<CategoryKey>("electricBed");
@@ -16,7 +16,7 @@ export function CatalogBrowser() {
 
   useEffect(() => {
     const c = new URLSearchParams(window.location.search).get("c");
-    if (c && c in categories && count(c as CategoryKey) > 0) setCat(c as CategoryKey);
+    if (c && c in categories) setCat(c as CategoryKey);
   }, []);
 
   function pick(c: CategoryKey) {
@@ -69,6 +69,7 @@ export function CatalogBrowser() {
           {categories[cat].emoji} {categories[cat].label} <span className="muted">· {list.length}개</span>
         </h3>
         <p className="reason">{categories[cat].desc}</p>
+        {list.length === 0 && <p>등록된 모델이 아직 없어요. 취급 상품과 가격은 상담으로 확인해 주세요.</p>}
         {list.map((p) => (
           <ProductCard key={p.id} product={p} campaign="catalog" rate={rate} />
         ))}

@@ -11,7 +11,8 @@ assert.equal(sizeRows.length,products.filter(p=>!excludedSizeCategories.includes
 assert.equal(new Set(sizeRows.map(r=>r.id)).size,sizeRows.length);
 const audit=JSON.parse(fs.readFileSync(`${root}/src/data/specification-audit.json`));
 // Audit history may include models no longer in the selected primary range.
-for(const p of products.filter(p=>!excludedSizeCategories.includes(p.category)))assert(audit.products[p.id],`Missing specification audit: ${p.id}`);
+for(const p of products.filter(p=>!p.needsConfirmation&&!excludedSizeCategories.includes(p.category)))assert(audit.products[p.id],`Missing specification audit: ${p.id}`);
+assert(!sizeRows.some(r=>r.product.needsConfirmation)); // No invented dimensions/prices for unmatched handled models.
 for(const row of sizeRows){assert(row.product.buy||row.product.rent);assert(!row.product.buy?.soldOut);assert(!row.product.rent?.soldOut);}
 const mixed=availableSizeProduct({...products[0],buy:{price:100,url:"buy",soldOut:true},rent:{price:20,url:"rent",soldOut:false}});
 assert.equal(mixed.buy,undefined);assert.equal(mixed.rent.price,20);

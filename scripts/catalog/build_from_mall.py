@@ -12,6 +12,7 @@ from pathlib import Path
 import openpyxl
 from PIL import Image
 from stock_overrides import apply_stock_overrides, load_stock_overrides
+from history_products import retain_primary
 
 xlsx, catalog_path, out = sys.argv[1], sys.argv[2], sys.argv[3]
 
@@ -144,18 +145,9 @@ result = [apply_stock_overrides(p, stock_overrides) for p in result]
 if selection_path.exists():
     # A fresh mall export must not silently restore models outside the primary range.
     selected_ids = json.loads(selection_path.read_text())
-    by_id = {p["id"]: p for p in result}
-    result = []
-    for product_id in selected_ids:
-        p = by_id.get(product_id)
-        if not p:
-            continue
-        p = dict(p)
-        for kind in ("buy", "rent"):
-            if p.get(kind, {}).get("soldOut"):
-                del p[kind]
-        if p.get("buy") or p.get("rent"):
-            result.append(p)
+    previous_path = selection_path.with_name("products.json")
+    previous = json.loads(previous_path.read_text(encoding="utf-8"))
+    result = retain_primary(result, selected_ids, previous)
 
 for p in result:
     save_local(p)

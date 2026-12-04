@@ -6,12 +6,12 @@ const root = path.resolve(__dirname, '../..');
 const data = JSON.parse(fs.readFileSync(`${root}/src/data/products.json`));
 const ids = JSON.parse(fs.readFileSync(`${root}/src/data/primary-product-ids.json`));
 const load = (file, imports) => {
-  const js = ts.transpileModule(fs.readFileSync(`${root}/${file}`, 'utf8'), {compilerOptions:{module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText;
+  const js = ts.transpileModule(fs.readFileSync(`${root}/${file}`, 'utf8'), {compilerOptions:{module:ts.ModuleKind.CommonJS,esModuleInterop:true,jsx:ts.JsxEmit.ReactJSX}}).outputText;
   const exports = {};
   new Function('require','exports',js)(name => {assert(name in imports, name);return imports[name];}, exports);
   return exports;
 };
-const p = load('src/data/products.ts', {'./products.json':data,'@/config/site':{site:{storeUrl:'https://happycaremall.com'}}});
+const p = load('src/data/products.ts', {'./products.json':data,'@/config/site':{site:{storeUrl:'https://happycaremall.com',kakaoUrl:'https://pf.kakao.com/virtual'}}});
 const budget = load('src/lib/budget.ts', {'@/data/products':p});
 assert(data.length > 0);
 assert.equal(new Set(data.map(x=>x.id)).size,data.length);
@@ -19,15 +19,24 @@ assert.equal(new Set(ids).size,ids.length);
 assert.deepEqual(data.map(x=>x.id),ids.filter(id=>data.some(p=>p.id===id)));
 for(const item of data) {
   assert(ids.includes(item.id));
-  assert(!p.isSoldOut(item));
-  assert(fs.existsSync(`${root}/public${item.img}`),`Missing image: ${item.name}`);
+  if(item.needsConfirmation) {
+    assert(!item.buy && !item.rent && !item.code);
+    assert(!p.isSoldOut(item));
+    assert(!p.hasAvailablePrice(item));
+    assert.equal(p.productUrl(item),'https://pf.kakao.com/virtual');
+  } else {
+    assert(fs.existsSync(`${root}/public${item.img}`),`Missing image: ${item.name}`);
+  }
   for(const listing of [item.buy,item.rent].filter(Boolean)) {
-    assert.equal(listing.soldOut,false);
+    assert.equal(typeof listing.soldOut,'boolean');
     assert(listing.price > 0);
     assert.equal(new URL(listing.url).hostname,'happycaremall.com');
   }
 }
-assert(!data.some(p=>p.name==='DCC1WA1A(코모랄)'||p.name==='WS950'));
+assert(!data.some(p=>p.name==='DCC1WA1A(코모랄)'));
+assert.equal(data.length,57);
+assert.equal(data.filter(p=>p.needsConfirmation).length,10);
+for(const name of ['WS950','WS900','에스쁘아','NY(M)-1300','JP3030','SJ-003','DBW6','DREAM','R-245SL','KQ-A3311']) assert(data.some(p=>p.name===name&&p.needsConfirmation),name);
 const clean49=data.find(p=>p.name==='Clean49');
 assert(clean49);
 assert.equal(clean49.buy.soldOut,false);
@@ -51,9 +60,41 @@ assert(!p.primaryPicks(['wheelchair']).some(x=>x.category==='wheelchair'));
 for(const c of new Set(data.map(p=>p.category))) {
   const result=budget.buildPlans([c],3,1600000,false);
   for(const plan of result.plans) {
-    assert(plan.lines.length>0);
+    const priced=data.some(x=>x.category===c&&p.hasAvailablePrice(x));
+    assert.equal(plan.lines.length>0,priced);
+    assert.equal(result.missing.includes(c),!priced);
+    assert(plan.lines.every(l=>!l.product.needsConfirmation));
     assert(plan.lines.every(l=>data.some(p=>p.id===l.product.id)));
     assert.equal(plan.total,plan.lines.reduce((sum,l)=>sum+l.cost,0));
   }
 }
-console.log(`PASS: ${data.length} primary products, available listings, images, stable recommendations and budget plans.`);
+assert.equal(p.categoryAvailability('ramp'),'confirmation');
+assert.equal(p.categoryAvailabilityLabel('ramp'),'가격·재고 상담');
+for(const category of ['simpleToilet','bathtub']) {
+  assert.equal(p.categoryAvailability(category),'unlisted');
+  assert.equal(p.categoryAvailabilityLabel(category),'상품 확인');
+}
+assert(p.productsFor('ramp').some(x=>x.name==='R-245SL'));
+assert.equal(p.isSoldOut({buy:{price:1,soldOut:true}}),true);
+assert.equal(p.isSoldOut({}),false);
+const mixed=budget.buildPlans(['ramp','bathtub','cane'],3,1600000,false);
+assert.deepEqual(mixed.missing,['ramp','bathtub']);
+assert(mixed.plans.every(x=>x.lines.length===1&&x.lines[0].category==='cane'&&Number.isFinite(x.total)));
+const unknownId=data.find(x=>x.name==='R-245SL').id;
+assert.deepEqual(budget.activePins({ramp:unknownId},3),{});
+const fixture={id:'virtual',name:'Virtual model',category:'oralCleaner',img:'',buy:{price:100,soldOut:true,url:'https://happycaremall.com'}};
+const fixtureExports=load('src/data/products.ts',{'./products.json':[fixture],'@/config/site':{site:{kakaoUrl:'https://pf.kakao.com/virtual'}}});
+assert.equal(fixtureExports.categoryAvailability('oralCleaner'),'soldOut');
+assert.equal(fixtureExports.categoryAvailabilityLabel('oralCleaner'),'품절');
+const {renderToStaticMarkup}=require('react-dom/server');
+const React=require('react');
+const {ProductCard}=load('src/components/ProductCard.tsx',{
+  react:React,'react/jsx-runtime':require('react/jsx-runtime'),
+  '@/data/products':p,'@/lib/utm':{withUtm:url=>url}
+});
+const html=renderToStaticMarkup(React.createElement(ProductCard,{product:data.find(x=>x.id===unknownId),campaign:'test'}));
+assert(html.includes('R-245SL')&&html.includes('가격·재고 상담'));
+assert(!html.includes('품절')&&!html.includes('0원')&&!html.includes('<img'));
+const soldHtml=renderToStaticMarkup(React.createElement(ProductCard,{product:fixture,campaign:'test'}));
+assert(soldHtml.includes('품절'));
+console.log(`PASS: ${data.length} handled models; priced plans, consultation candidates and actual sold-out states remain distinct.`);
