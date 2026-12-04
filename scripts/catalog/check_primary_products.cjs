@@ -34,9 +34,9 @@ for(const item of data) {
   }
 }
 assert(!data.some(p=>p.name==='DCC1WA1A(코모랄)'));
-assert.equal(data.length,57);
-assert.equal(data.filter(p=>p.needsConfirmation).length,10);
-for(const name of ['WS950','WS900','에스쁘아','NY(M)-1300','JP3030','SJ-003','DBW6','DREAM','R-245SL','KQ-A3311']) assert(data.some(p=>p.name===name&&p.needsConfirmation),name);
+assert.equal(data.length,47);
+assert(data.every(p=>!p.needsConfirmation&&(p.buy||p.rent)));
+for(const name of ['WS950','WS900','에스쁘아','NY(M)-1300','JP3030','SJ-003','DBW6','DREAM','R-245SL','KQ-A3311']) assert(!data.some(p=>p.name===name),name);
 const clean49=data.find(p=>p.name==='Clean49');
 assert(clean49);
 assert.equal(clean49.buy.soldOut,false);
@@ -68,20 +68,23 @@ for(const c of new Set(data.map(p=>p.category))) {
     assert.equal(plan.total,plan.lines.reduce((sum,l)=>sum+l.cost,0));
   }
 }
-assert.equal(p.categoryAvailability('ramp'),'confirmation');
-assert.equal(p.categoryAvailabilityLabel('ramp'),'가격·재고 상담');
-for(const category of ['simpleToilet','bathtub']) {
+for(const category of ['ramp','pressureCushion','simpleToilet','bathtub']) {
   assert.equal(p.categoryAvailability(category),'unlisted');
   assert.equal(p.categoryAvailabilityLabel(category),'상품 확인');
 }
-assert(p.productsFor('ramp').some(x=>x.name==='R-245SL'));
+assert.equal(p.productsFor('ramp').length,0);
 assert.equal(p.isSoldOut({buy:{price:1,soldOut:true}}),true);
 assert.equal(p.isSoldOut({}),false);
 const mixed=budget.buildPlans(['ramp','bathtub','cane'],3,1600000,false);
 assert.deepEqual(mixed.missing,['ramp','bathtub']);
 assert(mixed.plans.every(x=>x.lines.length===1&&x.lines[0].category==='cane'&&Number.isFinite(x.total)));
-const unknownId=data.find(x=>x.name==='R-245SL').id;
+const unknownId='virtual-unlinked';
 assert.deepEqual(budget.activePins({ramp:unknownId},3),{});
+const unlinked={id:unknownId,name:'Virtual unlinked model',category:'ramp',img:'',needsConfirmation:true};
+const guarded=load('src/data/products.ts',{'./products.json':[...data,unlinked],'@/config/site':{site:{kakaoUrl:'https://pf.kakao.com/virtual'}}});
+assert.equal(guarded.products.length,data.length);
+assert.equal(guarded.productsFor('ramp').length,0);
+assert.equal(guarded.countFor('ramp'),0);
 const fixture={id:'virtual',name:'Virtual model',category:'oralCleaner',img:'',buy:{price:100,soldOut:true,url:'https://happycaremall.com'}};
 const fixtureExports=load('src/data/products.ts',{'./products.json':[fixture],'@/config/site':{site:{kakaoUrl:'https://pf.kakao.com/virtual'}}});
 assert.equal(fixtureExports.categoryAvailability('oralCleaner'),'soldOut');
@@ -92,9 +95,9 @@ const {ProductCard}=load('src/components/ProductCard.tsx',{
   react:React,'react/jsx-runtime':require('react/jsx-runtime'),
   '@/data/products':p,'@/lib/utm':{withUtm:url=>url}
 });
-const html=renderToStaticMarkup(React.createElement(ProductCard,{product:data.find(x=>x.id===unknownId),campaign:'test'}));
-assert(html.includes('R-245SL')&&html.includes('가격·재고 상담'));
+const html=renderToStaticMarkup(React.createElement(ProductCard,{product:unlinked,campaign:'test'}));
+assert(html.includes('Virtual unlinked model')&&html.includes('가격·재고 상담'));
 assert(!html.includes('품절')&&!html.includes('0원')&&!html.includes('<img'));
 const soldHtml=renderToStaticMarkup(React.createElement(ProductCard,{product:fixture,campaign:'test'}));
 assert(soldHtml.includes('품절'));
-console.log(`PASS: ${data.length} handled models; priced plans, consultation candidates and actual sold-out states remain distinct.`);
+console.log(`PASS: ${data.length} mall-linked models; unlinked candidates excluded, budget calculations and stock labels verified.`);

@@ -1,4 +1,4 @@
-"""Select every handled model from a product ledger; never publish transaction records.
+"""Select handled models linked to the mall; never publish transaction records.
 
 python scripts/catalog/build_from_ledger.py ledger.xlsx mall-products.json out.json
 Optional --report writes an internal model reconciliation report (keep outside the repo).
@@ -12,7 +12,7 @@ import json
 from pathlib import Path
 
 from stock_overrides import apply_stock_overrides, load_stock_overrides
-from history_products import history_product, normalize
+from history_products import normalize
 
 ROOT = Path(__file__).resolve().parents[2]
 CATEGORIES = {
@@ -56,9 +56,8 @@ def select(rows, mall, stock_overrides=None):
             p = copy.deepcopy(matches[0])
             item.update(id=p["id"], mallName=p["name"], status="matched")
         else:
-            if len(CATEGORIES[category]) != 1:
-                raise ValueError("Unmatched model needs an explicit category review: " + name)
-            p = history_product(CATEGORIES[category][0], ALIASES.get(name, name))
+            report.append(item)  # Internal review only; no consultation placeholder on the site.
+            continue
         selected.setdefault(p["id"], p)
         model_counts[p["id"]] += occurrences
         report.append(item)
@@ -66,7 +65,8 @@ def select(rows, mall, stock_overrides=None):
     # frequency rather than whichever spelling was seen first; do not publish counts.
     selected = dict(sorted(selected.items(), key=lambda pair: -model_counts[pair[0]]))
     products = [apply_stock_overrides(p, stock_overrides or {}) for p in selected.values()]
-    return products, list(selected), report
+    products = [p for p in products if not p.get("needsConfirmation") and (p.get("buy") or p.get("rent"))]
+    return products, [p["id"] for p in products], report
 
 
 def main():

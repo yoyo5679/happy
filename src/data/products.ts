@@ -76,7 +76,8 @@ export type Product = {
 
 // 관리대장의 등장 빈도 순. 반복 대여 기록은 판매 수량을 뜻하지 않습니다.
 // 구입/대여 가격·상품 URL·치수 연결용 ID는 쇼핑몰 등록 데이터를 유지합니다.
-export const products = data as Product[];
+// 대장에 이력이 있어도 쇼핑몰과 연결되지 않은 상담용 모델은 노출하지 않습니다.
+export const products = (data as Product[]).filter((p) => !p.needsConfirmation && !!(p.buy || p.rent));
 
 export const hasAvailablePrice = (p: Product) => [p.rent, p.buy].some((l) => l && !l.soldOut && Number.isFinite(l.price) && l.price > 0);
 export const isSoldOut = (p: Product) => !!(p.rent || p.buy) && [p.rent, p.buy].every((l) => !l || l.soldOut);
