@@ -1,4 +1,4 @@
-import { categoryGroups, copay, isSoldOut, products, type CategoryKey, type Product } from "@/data/products";
+import { categoryGroups, copay, hasAvailablePrice, products, type CategoryKey, type Product } from "@/data/products";
 
 // 예산(160만원 한도 중 쓸 금액, 정상가 기준)에 맞춰 금액대별 세트를 짭니다.
 
@@ -51,7 +51,7 @@ export type Pins = Partial<Record<CategoryKey, string>>;
 /** 품목의 담을 수 있는 모델 (품절 제외, 싼 순서) */
 export function modelChoices(category: CategoryKey, months: number): Line[] {
   return products
-    .filter((p) => p.category === category && !isSoldOut(p))
+    .filter((p) => p.category === category && hasAvailablePrice(p))
     .map((p) => ({ category, product: p, ...cost(p, months) }))
     .sort((a, b) => a.cost - b.cost);
 }
@@ -137,7 +137,7 @@ function fillToLimit(cats: CategoryKey[], months: number, limit: number, withQty
  *  - 든든형: 예산에 가장 가깝게 꽉 채움 (withQty면 급여 수량 한도 안에서 수량까지)
  * 고객이 직접 고른 모델(pins)은 추천 세트를 먼저 짠 뒤 그 품목만 고른 모델로 바꿉니다.
  * 나머지 품목은 그대로 두므로, 더 비싼 모델을 고르면 합계·본인부담금도 그만큼 올라갑니다.
- * 품절 상품은 후보에서 빠지며, 품절로 담을 모델이 없는 품목은 missing으로 알려 줍니다.
+ * 현재 가격이 확인된 비품절 상품만 계산하며, 모델·가격 확인 또는 품절로 담지 못한 품목은 missing으로 알려 줍니다.
  */
 export type Change = { category: CategoryKey; from: Line; to: Line };
 

@@ -23,6 +23,7 @@ jobs:
         run: |
           node scripts/catalog/check_primary_products.cjs
           node scripts/catalog/check_specifications.cjs
+          python scripts/catalog/check_ledger_selection.py
       - run: npm audit --omit=dev --audit-level=high
       - name: Verify API authorization and search behavior
         run: |

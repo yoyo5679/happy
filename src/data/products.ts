@@ -70,19 +70,34 @@ export type Product = {
   img: string;
   rent?: Listing;
   buy?: Listing;
+  /** 거래 이력은 있으나 현재 쇼핑몰 모델·가격 연결은 확인 전 */
+  needsConfirmation?: boolean;
 };
 
 // 관리대장의 등장 빈도 순. 반복 대여 기록은 판매 수량을 뜻하지 않습니다.
 // 구입/대여 가격·상품 URL·치수 연결용 ID는 쇼핑몰 등록 데이터를 유지합니다.
 export const products = data as Product[];
 
-export const isSoldOut = (p: Product) => [p.rent, p.buy].every((l) => !l || l.soldOut);
+export const hasAvailablePrice = (p: Product) => [p.rent, p.buy].some((l) => l && !l.soldOut && Number.isFinite(l.price) && l.price > 0);
+export const isSoldOut = (p: Product) => !!(p.rent || p.buy) && [p.rent, p.buy].every((l) => !l || l.soldOut);
+
+/** 후보 없음과 실제 품절을 구분합니다. 거래 이력만으로 현재 재고를 추정하지 않습니다. */
+export function categoryAvailability(category: CategoryKey): "available" | "confirmation" | "unlisted" | "soldOut" {
+  const models = products.filter((p) => p.category === category);
+  if (models.some(hasAvailablePrice)) return "available";
+  if (!models.length) return "unlisted";
+  return models.every(isSoldOut) ? "soldOut" : "confirmation";
+}
+
+export function categoryAvailabilityLabel(category: CategoryKey): string {
+  return { available: "", confirmation: "가격·재고 상담", unlisted: "상품 확인", soldOut: "품절" }[categoryAvailability(category)];
+}
 
 /** 품목 중복 없이 주력 모델을 먼저 노출. 무작위 추천으로 순서가 바뀌지 않습니다. */
 export function primaryPicks(exclude: CategoryKey[] = [], limit = 6): Product[] {
   const seen = new Set<CategoryKey>(exclude);
   return products.filter((p) => {
-    if (isSoldOut(p) || seen.has(p.category)) return false;
+    if (!hasAvailablePrice(p) || seen.has(p.category)) return false;
     seen.add(p.category);
     return true;
   }).slice(0, Math.max(0, limit));
@@ -116,7 +131,7 @@ export function countFor(category: CategoryKey): number {
 
 export function productUrl(p: Product): string {
   const l = [p.rent, p.buy].find((x) => x && !x.soldOut) ?? p.rent ?? p.buy;
-  return l?.url ?? site.storeUrl;
+  return l?.url ?? (site.kakaoUrl || `tel:${site.phone}`);
 }
 
 export const RATES = [

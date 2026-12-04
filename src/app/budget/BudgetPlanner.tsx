@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { RatePicker } from "@/components/RatePicker";
 import { ContactCta } from "@/components/ContactCta";
-import { categories, categoryGroups, copay, isSoldOut, productUrl, products, won, type CategoryKey } from "@/data/products";
+import { categories, categoryAvailability, categoryAvailabilityLabel, categoryGroups, copay, hasAvailablePrice, isSoldOut, productUrl, products, won, type CategoryKey } from "@/data/products";
 import { activePins, buildPlans, EQUIPMENT_LIMIT, groupKeys, groupOfCategory, groupPlan, lineCopay, modelChoices, planCopay, tiers, type Change, type Pins, type Plan } from "@/lib/budget";
 import { source, withUtm } from "@/lib/utm";
 import { cartUrl } from "@/lib/cart";
@@ -13,9 +13,8 @@ import { ResultBar } from "@/components/ResultBar";
 const BUDGETS = [300_000, 500_000, 1_000_000, EQUIPMENT_LIMIT];
 
 const MONTHS = [3, 6, 12];
-/** 모든 모델이 품절인 품목 */
-const soldOutCats = new Set((Object.keys(categories) as CategoryKey[]).filter((c) => !products.some((p) => p.category === c && !isSoldOut(p))));
-const inStock = (cs: CategoryKey[]) => cs.filter((c) => !soldOutCats.has(c));
+/** 금액을 확인한 모델만 자동으로 예산에 담습니다. 미등록은 품절이 아닙니다. */
+const inStock = (cs: CategoryKey[]) => cs.filter((c) => categoryAvailability(c) === "available");
 const orderOf = (c: CategoryKey) => {
   const g = groupOfCategory(c)!;
   const p = groupPlan[g];
@@ -146,12 +145,13 @@ export function BudgetPlanner() {
               <div key={g} className="bp-chips">
                 {[...groupPlan[g].core, ...groupPlan[g].extra].map((c) => {
                   const on = selected.includes(c);
-                  const out = soldOutCats.has(c);
+                  const status = categoryAvailability(c);
+                  const out = status === "soldOut" || status === "unlisted";
                   return (
                     <button key={c} aria-pressed={on} disabled={out && !on} className={on ? "chip on" : "chip"} onClick={() => toggleItem(c)}>
                       {on ? "✓ " : out ? "" : "+ "}
                       {categories[c].label}
-                      {out && <span className="chip-out"> 품절</span>}
+                      {status !== "available" && <span className="chip-out"> {categoryAvailabilityLabel(c)}</span>}
                     </button>
                   );
                 })}
@@ -177,6 +177,12 @@ export function BudgetPlanner() {
 
       {ordered.length === 0 ? (
         <p className="bp-empty muted">2번에서 필요한 것을 골라 주세요.</p>
+      ) : plans[0].lines.length === 0 ? (
+        <section className="card">
+          <h2>상품·가격 확인이 필요해요</h2>
+          <p>선택하신 품목은 아직 세트 금액을 계산할 수 없어요.</p>
+          <ul>{missing.map((c) => <li key={c}><a href={`/catalog?c=${c}`}>{categories[c].label} · {categoryAvailabilityLabel(c)} →</a></li>)}</ul>
+        </section>
       ) : (
         <>
           <h2 className="section-title">금액대별 추천 세트</h2>
@@ -190,8 +196,7 @@ export function BudgetPlanner() {
           )}
           {missing.length > 0 && (
             <p className="card bp-warn">
-              지금 품절이라 세트에 넣지 못한 품목: <strong>{missing.map((c) => categories[c].label).join(", ")}</strong> · 입고 일정은 상담으로
-              문의해 주세요.
+              세트 금액에 포함하지 못한 품목: <strong>{missing.map((c) => `${categories[c].label} (${categoryAvailabilityLabel(c)})`).join(", ")}</strong> · 아래에서 상품을 확인하거나 상담해 주세요.
             </p>
           )}
           {Object.keys(pinned).length > 0 && (
@@ -292,6 +297,7 @@ export function BudgetPlanner() {
               heading={`복지용구 예산 세트 (160만원 중 ${won(budget)})`}
               lines={[
                 `담은 품목: ${ordered.filter((c) => !missing.includes(c)).map((c) => categories[c].label).join(", ")}`,
+                ...missing.map((c) => `금액 제외: ${categories[c].label} · ${categoryAvailabilityLabel(c)}`),
                 "",
                 ...[...plans].sort(byOrder).map((p) => {
                   const t = tiers.find((x) => x.key === p.tier)!;
@@ -323,11 +329,12 @@ export function BudgetPlanner() {
       )}
 
       <ContactCta campaign="budget" />
-      {ordered.length > 0 && <ResultBar share={<ShareText
+      {ordered.length > 0 && plans[0].lines.length > 0 && <ResultBar share={<ShareText
               compact
               heading={`복지용구 예산 세트 (160만원 중 ${won(budget)})`}
               lines={[
                 `담은 품목: ${ordered.filter((c) => !missing.includes(c)).map((c) => categories[c].label).join(", ")}`,
+                ...missing.map((c) => `금액 제외: ${categories[c].label} · ${categoryAvailabilityLabel(c)}`),
                 "",
                 ...[...plans].sort(byOrder).map((p) => {
                   const t = tiers.find((x) => x.key === p.tier)!;
@@ -374,7 +381,7 @@ function PlanCard({
   pins: Pins;
   /** "예산에 맞게 나머지 조정하기"로 바뀐 품목 */
   changes: Change[];
-  /** 모든 모델이 품절이라 담지 못한 품목 */
+  /** 품절 또는 모델·가격 확인이 필요해 금액에 담지 못한 품목 */
   missing: CategoryKey[];
   swapping: CategoryKey | null;
   onSwap: (c: CategoryKey) => void;
@@ -473,12 +480,13 @@ function PlanCard({
           </li>
         ))}
         {missing.map((c) => (
-          <li key={c} className="bp-out" aria-disabled="true">
+          <li key={c} className="bp-out">
             <span className="bp-name">
               <span className="muted small">{categories[c].label}</span>
-              <strong>모든 모델이 품절이에요</strong>
+              <strong>{categoryAvailability(c) === "soldOut" ? "모든 모델이 품절이에요" : "현재 가격·가능 여부를 확인해 주세요"}</strong>
+              <a href={`/catalog?c=${c}`}>상품 보기·상담 →</a>
             </span>
-            <span className="badge out">품절</span>
+            <span className="badge out">{categoryAvailabilityLabel(c)}</span>
           </li>
         ))}
       </ul>
@@ -520,6 +528,7 @@ function ModelPicker({
 }) {
   const models = modelChoices(category, months);
   const soldOut = products.filter((p) => p.category === category && isSoldOut(p));
+  const pending = products.filter((p) => p.category === category && !isSoldOut(p) && !hasAvailablePrice(p));
   return (
     <div className="bp-picker">
       <p className="small muted">
@@ -545,6 +554,13 @@ function ModelPicker({
                 {m.product.id === current && <span className="small bp-cur">담긴 모델</span>}
               </span>
             </button>
+          </li>
+        ))}
+        {pending.map((p) => (
+          <li key={p.id}>
+            <a href={productUrl(p)}>
+              <strong>{p.name}</strong> · 가격·재고 상담 →
+            </a>
           </li>
         ))}
         {soldOut.map((p) => (

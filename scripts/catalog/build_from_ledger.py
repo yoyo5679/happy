@@ -1,4 +1,4 @@
-"""Select stocked mall products from a product ledger; never publish transaction records.
+"""Select every handled model from a product ledger; never publish transaction records.
 
 python scripts/catalog/build_from_ledger.py ledger.xlsx mall-products.json out.json
 Optional --report writes an internal model reconciliation report (keep outside the repo).
@@ -10,11 +10,9 @@ import collections
 import copy
 import json
 from pathlib import Path
-import re
-import unicodedata
 
-import openpyxl
 from stock_overrides import apply_stock_overrides, load_stock_overrides
+from history_products import history_product, normalize
 
 ROOT = Path(__file__).resolve().parents[2]
 CATEGORIES = {
@@ -24,6 +22,7 @@ CATEGORIES = {
     "이동변기": ["portableToilet"], "욕창예방 매트리스": ["pressureMattress"],
     "욕창예방방석": ["pressureCushion"], "목욕의자": ["bathChair"],
     "지팡이": ["cane"], "성인용보행기": ["walker"], "경사로(실외용)": ["ramp"],
+    "간이변기": ["simpleToilet"], "이동욕조": ["bathtub"],
 }
 # Verified against the title of mall listing idx=1289 on 2026-12-04.
 # Additional alias explicitly confirmed by the owner on 2026-12-04.
@@ -32,10 +31,6 @@ ALIASES = {
     "편안한덧신양말(공용)": "편안한 덧신양말",
     "천연BED ST-3": "천년BED ST-30",
 }
-
-
-def normalize(value):
-    return re.sub(r"[^a-z0-9가-힣]", "", unicodedata.normalize("NFKC", value).lower())
 
 
 def select(rows, mall, stock_overrides=None):
@@ -60,24 +55,22 @@ def select(rows, mall, stock_overrides=None):
         if matches:
             p = copy.deepcopy(matches[0])
             item.update(id=p["id"], mallName=p["name"], status="matched")
-            selected.setdefault(p["id"], p)
-            model_counts[p["id"]] += occurrences
+        else:
+            if len(CATEGORIES[category]) != 1:
+                raise ValueError("Unmatched model needs an explicit category review: " + name)
+            p = history_product(CATEGORIES[category][0], ALIASES.get(name, name))
+        selected.setdefault(p["id"], p)
+        model_counts[p["id"]] += occurrences
         report.append(item)
     # Several confirmed ledger names can refer to one model. Rank their combined
     # frequency rather than whichever spelling was seen first; do not publish counts.
     selected = dict(sorted(selected.items(), key=lambda pair: -model_counts[pair[0]]))
-    available = []
-    for p in selected.values():
-        p = apply_stock_overrides(p, stock_overrides or {})
-        for kind in ("rent", "buy"):
-            if p.get(kind, {}).get("soldOut"):
-                del p[kind]
-        if p.get("rent") or p.get("buy"):
-            available.append(p)
-    return available, list(selected), report
+    products = [apply_stock_overrides(p, stock_overrides or {}) for p in selected.values()]
+    return products, list(selected), report
 
 
 def main():
+    import openpyxl  # Virtual selection checks need only the standard library.
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("ledger")
     parser.add_argument("mall")
@@ -95,12 +88,12 @@ def main():
     rows = [dict(zip(headers, row)) for row in iterator]
     available, ids, report = select(rows, json.loads(Path(args.mall).read_text()), load_stock_overrides())
     if not available:
-        raise ValueError("No available mall products matched; output left unchanged")
+        raise ValueError("No handled models; output left unchanged")
     Path(args.output).write_text("[\n" + ",\n".join(json.dumps(p, ensure_ascii=False) for p in available) + "\n]\n")
     (ROOT / "src/data/primary-product-ids.json").write_text(json.dumps(ids, ensure_ascii=False, indent=2) + "\n")
     if report_path:
         report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
-    print(f"{len(report)} ledger names → {len(available)} available products; {sum(r['status'] == 'not_matched' for r in report)} unmatched")
+    print(f"{len(report)} ledger names → {len(available)} handled models; {sum(r['status'] == 'not_matched' for r in report)} need listing confirmation")
 
 
 if __name__ == "__main__":
