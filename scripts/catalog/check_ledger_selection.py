@@ -2,7 +2,7 @@
 import unittest
 from build_from_ledger import select
 from stock_overrides import apply_stock_overrides
-from history_products import history_product, retain_primary
+from history_products import normalize, retain_primary
 
 
 class LedgerSelection(unittest.TestCase):
@@ -26,10 +26,8 @@ class LedgerSelection(unittest.TestCase):
         rows += [{"품목명": "전동침대", "제품명": "천년BED ST-30"}] * 2
         rows += [{"품목명": "전동침대", "제품명": "천년BED ST-300"}]
         products, ids, report = select(rows, mall)
-        self.assertEqual(ids[:2], ["b", "a"])
-        self.assertEqual([p["id"] for p in products[:2]], ["b", "a"])
-        self.assertEqual(products[-1]["name"], "천년BED ST-300")
-        self.assertTrue(products[-1]["needsConfirmation"])
+        self.assertEqual(ids, ["b", "a"])
+        self.assertEqual([p["id"] for p in products], ["b", "a"])
         self.assertEqual(report[-1]["status"], "not_matched")
         self.assertEqual(products[0]["rent"]["price"], 76200)
         self.assertNotIn("occurrences", products[0])
@@ -42,8 +40,8 @@ class LedgerSelection(unittest.TestCase):
         self.assertEqual([p["id"] for p in products[:2]], ["a", "b"])
         self.assertTrue(products[0]["buy"]["soldOut"])
         self.assertTrue(products[1]["rent"]["soldOut"])
-        self.assertTrue(products[-1]["needsConfirmation"])
-        self.assertEqual(ids[:2], ["a", "b"])
+        self.assertEqual(len(products), 2)
+        self.assertEqual(ids, ["a", "b"])
         self.assertEqual(report[-1]["status"], "not_matched")
         self.assertIn("rent", mall[1])  # Input snapshot stays unchanged.
 
@@ -70,41 +68,36 @@ class LedgerSelection(unittest.TestCase):
         self.assertEqual(apply_stock_overrides(mall[0], overrides), products[0])
 
     def test_one_record_is_enough_and_unhandled_models_are_excluded(self):
-        mall = [{"id": "never", "category": "cane", "name": "Never handled"}]
+        mall = [{"id": "never", "category": "cane", "name": "Never handled"},
+                {"id": "ramp", "category": "ramp", "name": "VIRTUAL-RAMP", "buy": {"price": 100, "soldOut": False}}]
         rows = [{"품목명": "경사로(실외용)", "제품명": "VIRTUAL-RAMP"},
                 {"품목명": "이동욕조", "제품명": "VIRTUAL-BATH"}]
-        products, ids, _ = select(rows, mall)
-        self.assertEqual(len(products), 2)
+        products, ids, report = select(rows, mall)
+        self.assertEqual(len(products), 1)
+        self.assertEqual(ids, ["ramp"])
         self.assertNotIn("never", ids)
-        self.assertEqual({p["category"] for p in products}, {"ramp", "bathtub"})
-        for p in products:
-            self.assertTrue(p["needsConfirmation"])
-            self.assertFalse({"buy", "rent", "code", "price", "occurrences"} & p.keys())
+        self.assertEqual(report[-1]["status"], "not_matched")
+        self.assertFalse(any(p.get("needsConfirmation") for p in products))
 
     def test_history_identity_is_stable_without_fuzzy_merging(self):
-        first = history_product("electricBed", "VIRTUAL-300")
-        self.assertEqual(first["id"], history_product("electricBed", "virtual 300")["id"])
-        self.assertNotEqual(first["id"], history_product("electricBed", "VIRTUAL-3000")["id"])
-        self.assertNotEqual(first["id"], history_product("wheelchair", "VIRTUAL-300")["id"])
-        with self.assertRaises(ValueError):
-            select([{"품목명": "미끄럼 방지용품", "제품명": "VIRTUAL-UNKNOWN"}], [])
+        self.assertEqual(normalize("VIRTUAL-300"), normalize("virtual 300"))
+        self.assertNotEqual(normalize("VIRTUAL-300"), normalize("VIRTUAL-3000"))
+        products, ids, report = select([{"품목명": "미끄럼 방지용품", "제품명": "VIRTUAL-UNKNOWN"}], [])
+        self.assertEqual((products, ids), ([], []))
+        self.assertEqual(report[0]["status"], "not_matched")
 
-    def test_mall_refresh_retains_history_and_removes_stale_prices(self):
-        history = history_product("ramp", "VIRTUAL-RAMP")
+    def test_mall_refresh_omits_unlinked_and_missing_models(self):
+        history = {"id": "history", "category": "ramp", "name": "VIRTUAL-RAMP", "needsConfirmation": True}
         old = {"id": "old", "name": "VIRTUAL-OLD", "category": "cane",
                "buy": {"price": 100, "url": "old-url", "soldOut": False}}
         sold = {"id": "sold", "name": "VIRTUAL-SOLD", "category": "cane",
                 "buy": {"price": 200, "soldOut": True}}
         ids = [history["id"], "old", "sold"]
-        result = retain_primary([sold], ids, [history, old])
-        self.assertEqual([p["id"] for p in result], ids)
-        self.assertEqual(result[0], history)
-        self.assertNotIn("buy", result[1])
-        self.assertTrue(result[1]["needsConfirmation"])
-        self.assertEqual(result[2], sold)
+        result = retain_primary([sold, history], ids)
+        self.assertEqual([p["id"] for p in result], ["sold"])
+        self.assertEqual(result[0], sold)
         self.assertIn("buy", old)
-        with self.assertRaises(ValueError):
-            retain_primary([], ["missing"], [])
+        self.assertEqual(retain_primary([], ["missing"]), [])
 
 
 if __name__ == "__main__":

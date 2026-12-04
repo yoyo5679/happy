@@ -145,9 +145,7 @@ result = [apply_stock_overrides(p, stock_overrides) for p in result]
 if selection_path.exists():
     # A fresh mall export must not silently restore models outside the primary range.
     selected_ids = json.loads(selection_path.read_text())
-    previous_path = selection_path.with_name("products.json")
-    previous = json.loads(previous_path.read_text(encoding="utf-8"))
-    result = retain_primary(result, selected_ids, previous)
+    result = retain_primary(result, selected_ids)
 
 for p in result:
     save_local(p)
