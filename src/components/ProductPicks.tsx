@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { copay, primaryPicks, productUrl, won, type CategoryKey } from "@/data/products";
+import { copay, primaryListing, primaryPicks, productUrl, won, type CategoryKey } from "@/data/products";
 import { withUtm } from "@/lib/utm";
 
-// 대장에 등장한 빈도 순서로 품목별 대표 상품을 하나씩 보여 줍니다.
+// 사진 있는 고단가 모델 위주로 보여 주고 NY(S)-II를 앞에 둡니다.
 export function ProductPicks({ campaign, exclude = [], count = 6 }: { campaign: string; exclude?: CategoryKey[]; count?: number }) {
-  const picks = primaryPicks(exclude, count);
+  const [failedImages, setFailedImages] = useState<string[]>([]);
+  const picks = primaryPicks(exclude, count, failedImages);
   // sessionStorage is only available after hydration; keep the initial links identical.
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
@@ -18,11 +19,11 @@ export function ProductPicks({ campaign, exclude = [], count = 6 }: { campaign: 
       <h3>해피케어 주력상품</h3>
       <div className="picks-row">
         {picks.map((p) => {
-          const l = p.rent && !p.rent.soldOut ? p.rent : p.buy!;
+          const l = primaryListing(p)!;
           return (
             <a key={p.id} className="pick" href={mounted ? withUtm(productUrl(p), campaign, `pick_${p.code ?? p.id}`) : productUrl(p)}>
               <div className="pick-img">
-                <img src={p.img} alt={p.name} loading="lazy" />
+                <img src={p.img} alt={p.name} loading="lazy" onError={() => setFailedImages((ids) => ids.includes(p.id) ? ids : [...ids, p.id])} />
                 {l === p.rent && <span className="badge pick-badge">대여</span>}
               </div>
               <strong>{p.name}</strong>
