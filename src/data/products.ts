@@ -94,11 +94,21 @@ export function categoryAvailabilityLabel(category: CategoryKey): string {
   return { available: "", confirmation: "가격·재고 상담", unlisted: "상품 확인", soldOut: "품절" }[categoryAvailability(category)];
 }
 
-/** 품목 중복 없이 주력 모델을 먼저 노출. 무작위 추천으로 순서가 바뀌지 않습니다. */
-export function primaryPicks(exclude: CategoryKey[] = [], limit = 6): Product[] {
+/** 주력 카드의 표시 가격과 정렬에 같은 구입/월 대여 가격을 사용합니다. */
+export function primaryListing(p: Product): Listing | undefined {
+  return [p.rent, p.buy].find((l) => l && !l.soldOut && Number.isFinite(l.price) && l.price > 0);
+}
+
+/** 사진 있는 고단가 모델을 품목별 하나씩. NY(S)-II는 항상 첫 번째 후보입니다. */
+export function primaryPicks(exclude: CategoryKey[] = [], limit = 6, failedImages: string[] = []): Product[] {
   const seen = new Set<CategoryKey>(exclude);
-  return products.filter((p) => {
-    if (!hasAvailablePrice(p) || seen.has(p.category)) return false;
+  const candidates = products.filter((p) => p.img && hasAvailablePrice(p) && !failedImages.includes(p.id)
+    // 가느다란 기둥 사진은 작은 주력 카드에서 식별이 어려워 제외합니다. 전체 상품에는 유지합니다.
+    && p.id !== "F18031082101");
+  candidates.sort((a, b) => Number(b.id === "S03090200002") - Number(a.id === "S03090200002")
+    || primaryListing(b)!.price - primaryListing(a)!.price);
+  return candidates.filter((p) => {
+    if (seen.has(p.category)) return false;
     seen.add(p.category);
     return true;
   }).slice(0, Math.max(0, limit));

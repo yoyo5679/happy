@@ -55,7 +55,17 @@ assert.equal(p.copay(data.find(x=>x.name==='MIKI-LT3').rent.price,.15),4350);
 const picks=p.primaryPicks();
 assert.equal(picks.length,6);
 assert.equal(new Set(picks.map(x=>x.category)).size,picks.length);
-assert.equal(picks[0].name,'MIRAGE7(22D)-B');
+assert.equal(picks[0].name,'NY(S)-II');
+assert.deepEqual(picks.map(x=>x.id),['S03090200002','H12060037001','m1118','m1321','T03030025009','F18030034016']);
+assert(picks.every(x=>x.img&&p.primaryListing(x)));
+assert(!picks.some(x=>x.name==='CD-10'||x.category==='antiSlipSocks'||x.category==='incontinence'));
+for(let i=2;i<picks.length;i++)assert(p.primaryListing(picks[i-1]).price>=p.primaryListing(picks[i]).price);
+const replacement=p.primaryPicks([],6,['S03090200002','H12060037001']);
+assert.equal(replacement.length,6);
+assert(!replacement.some(x=>['S03090200002','H12060037001'].includes(x.id)));
+assert.equal(replacement[0].name,'Clean49');
+assert(!p.primaryPicks(['electricBed']).some(x=>x.category==='electricBed'));
+assert.equal(p.primaryPicks([],0).length,0);
 assert(!p.primaryPicks(['wheelchair']).some(x=>x.category==='wheelchair'));
 for(const c of new Set(data.map(p=>p.category))) {
   const result=budget.buildPlans([c],3,1600000,false);
