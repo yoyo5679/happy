@@ -5,6 +5,8 @@ import { tools } from "@/config/tools";
 import { ProductPicks } from "@/components/ProductPicks";
 import { AudienceTabs } from "@/components/AudienceTabs";
 import { ContactCta } from "@/components/ContactCta";
+import { PlayStoreCard } from "@/components/PlayStoreCard";
+import { searchGuides } from "@/data/search-guides";
 
 const meta = pageMeta({
   path: "/",
@@ -68,6 +70,8 @@ export default function Home() {
         <Link href="/sizelist" className="btn">📏 크기·무게 비교</Link>
       </div>
       <ProductPicks campaign="home" />
+      <section className="card"><h2>처음 이용하신다면</h2><ul className="guide-related">{searchGuides.map(g=><li key={g.slug}><Link href={`/guide/${g.slug}`}>{g.heading}</Link></li>)}</ul></section>
+      <PlayStoreCard/>
       <ContactCta campaign="home" />
     </>
   );

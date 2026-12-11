@@ -36,4 +36,5 @@ jobs:
           node scripts/security/check-api.cjs
           ./node_modules/.bin/tsc 'functions/api/[[path]].ts' --noEmit --target es2022 --lib es2022,dom --skipLibCheck --moduleResolution bundler --module esnext
       - run: npm run build
+      - run: node scripts/check-search.cjs
       - run: node scripts/security/check-headers.cjs
