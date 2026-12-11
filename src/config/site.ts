@@ -20,6 +20,13 @@ export const site = {
   },
 };
 
+/** 공개된 Google Play 등록정보. 웹·앱 소개·검색용 정보가 같은 주소를 사용합니다. */
+export const androidApp = {
+  name: "해피케어 - 복지용구·요양기관 찾기",
+  packageId: "com.happycaremall.app",
+  storeUrl: "https://play.google.com/store/apps/details?id=com.happycaremall.app",
+};
+
 // ✏️ 사업자 정보 — 푸터·개인정보처리방침·동의서에 표시
 export const business = {
   /** 상호 (사업자등록증 기준) */

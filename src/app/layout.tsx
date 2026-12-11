@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
-import { business, site } from "@/config/site";
+import { androidApp, business, site } from "@/config/site";
 import { SourceTracker } from "@/components/SourceTracker";
 import { ServiceWorker } from "@/components/ServiceWorker";
 import { FloatingContact } from "@/components/FloatingContact";
@@ -118,6 +118,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             의료기기판매(임대)업 신고 {business.medicalNo} · 통신판매업 신고 {business.mailOrderNo}
             <br />
             {business.address} · ☎ {site.phone} · {business.email}
+          </p>
+          <p>
+            <Link href="/app">해피케어 앱 안내</Link> · <a href={androidApp.storeUrl}>Google Play에서 설치</a>
           </p>
           <p>
             © {site.name} · <Link href="/privacy">개인정보처리방침</Link>

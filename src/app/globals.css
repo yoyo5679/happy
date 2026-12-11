@@ -12,6 +12,34 @@
   --kakao: #fee500;
 }
 
+/* Public app introduction and readable search guides. */
+.play-store-card { display:flex; align-items:flex-start; gap:14px; }
+.play-store-card > img { flex:none; border-radius:14px; }
+.play-store-card > div { min-width:0; }
+.play-store-card h2 { font-size:1.1rem; margin:0; }
+.play-store-card p { font-size:.9rem; margin:6px 0 12px; }
+.play-store-actions { display:flex; flex-wrap:wrap; align-items:center; gap:12px; }
+.play-store-actions .btn { font-size:.9rem; padding:10px 12px; }
+.play-store-actions > a:not(.btn) { font-size:.9rem; color:var(--brand); padding:8px 0; }
+.search-breadcrumb { font-size:.9rem; color:var(--muted); margin:8px 0 24px; }
+.search-page h1 { font-size:1.8rem; margin:10px 0 18px; }
+.search-lead,.guide-section p { line-height:1.9; }
+.guide-section { margin:32px 0; scroll-margin-top:20px; }
+.guide-section h2 { font-size:1.25rem; }
+.guide-contents ul,.guide-related { margin:12px 0 0; padding-left:22px; }
+.guide-contents li,.guide-related li { margin:12px 0; line-height:1.7; }
+.guide-contents a,.guide-related a { color:var(--brand); text-underline-offset:4px; }
+.guide-actions { display:grid; gap:10px; }
+.guide-source { color:var(--muted); font-size:.9rem; line-height:1.8; }
+.app-intro { padding:8px 0 24px; }
+.app-intro > img { border-radius:22px; margin-bottom:16px; }
+.app-intro .muted { font-size:.9rem; }
+.search-feature-list { display:grid; gap:10px; margin:16px 0 28px; }
+.search-feature-list .card { display:block; margin:0; text-decoration:none; }
+.search-feature-list .card:hover { border-color:var(--brand); }
+.search-feature-list h3 { color:var(--brand); }
+.search-feature-list p { margin:0; font-size:.95rem; }
+
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body {
