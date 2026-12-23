@@ -5,11 +5,8 @@ import { Quiz } from "@/components/Quiz";
 import { CategoryGroup } from "@/components/CategoryGroup";
 import { RatePicker } from "@/components/RatePicker";
 import { ContactCta } from "@/components/ContactCta";
-import { ShareResult } from "@/components/ShareResult";
-import { SharedBanner } from "@/components/SharedBanner";
-import { categories } from "@/data/products";
-import type { Answers } from "@/lib/quiz";
-import { clearSharedParams, readSharedResult } from "@/lib/share";
+import { ShareText } from "@/components/ShareText";
+import { discardLegacyGradeShare, gradeSharePayload } from "@/lib/grade-share";
 import { OtherTools } from "@/components/OtherTools";
 import { BudgetLink } from "@/components/BudgetLink";
 import { ResultBar } from "@/components/ResultBar";
@@ -21,31 +18,18 @@ import { calcGrade, gradeQuestions, type GradeResult } from "@/lib/grade";
 
 export function GradeTool() {
   const [result, setResult] = useState<GradeResult | null>(null);
-  const [answers, setAnswers] = useState<Answers>({});
   const [rate, setRate] = useState(0.15);
-  const [shared, setShared] = useState(false);
-  const [round, setRound] = useState(0);
+  const [includeGrade, setIncludeGrade] = useState(false);
 
-  // 공유 링크(?a=…)로 들어오면 질문 없이 바로 결과를 보여줍니다
+  // Do not read or restore answers from legacy shared URLs.
   useEffect(() => {
-    const s = readSharedResult(gradeQuestions);
-    if (!s) return;
-    setAnswers(s.answers);
-    if (s.rate !== null) setRate(s.rate);
-    setResult(calcGrade(s.answers));
-    setShared(true);
+    discardLegacyGradeShare();
   }, []);
 
   function retry() {
-    if (shared) {
-      clearSharedParams();
-      setShared(false);
-      setResult(null);
-      setRound(round + 1);
-    } else {
-      // 결과 기록에서 첫 질문 기록까지 되돌아가, 이후 뒤로가기가 자연스럽게 페이지를 벗어나도록
-      window.history.go(-gradeQuestions.length);
-    }
+    setIncludeGrade(false);
+    // 결과 기록에서 첫 질문 기록까지 되돌아갑니다.
+    window.history.go(-gradeQuestions.length);
     window.scrollTo(0, 0);
   }
 
@@ -56,13 +40,12 @@ export function GradeTool() {
         <p className="muted">부모님의 평소 모습을 떠올리며 골라 주세요. 예상 등급(모의 계산)과 복지용구 지원 대상인지 알려드려요.</p>
       </div>
       <Quiz
-        key={round}
         questions={gradeQuestions}
         onComplete={(a) => {
-          setAnswers(a);
+          setIncludeGrade(false);
           setResult(calcGrade(a));
         }}
-        onReturn={() => setResult(null)}
+        onReturn={() => { setResult(null); setIncludeGrade(false); }}
       />
     </div>
   );
@@ -70,11 +53,11 @@ export function GradeTool() {
   if (!result) return <>{quiz}</>;
 
   const eligible = result.grade !== "신청 대상 아님" && result.grade !== "등급외 가능성";
+  const share = gradeSharePayload(result.grade, includeGrade);
 
   return (
     <>
       {quiz}
-      {shared && <SharedBanner onRetry={retry} />}
       <section className="card result">
         <p className="eyebrow">예상 결과</p>
         <p className="grade">{result.grade}</p>
@@ -115,38 +98,22 @@ export function GradeTool() {
       <ProductPicks campaign="grade_check" exclude={result.categories} />
       <ContactCta campaign="grade_check" />
 
+      <section className="card grade-share-options" aria-labelledby="grade-share-title">
+        <h2 id="grade-share-title">공유할 내용 선택</h2>
+        <p>공유 링크는 계산기 첫 화면으로 열립니다. 질문 응답과 본인부담률은 포함하지 않습니다.</p>
+        <label><input type="checkbox" checked={includeGrade} onChange={e => setIncludeGrade(e.target.checked)} />예상 등급도 메시지에 포함하기</label>
+        <p className="muted" aria-live="polite">{includeGrade ? `메시지에 포함할 내용: ${share.lines[0]}` : "기본 공유 메시지에는 예상 등급도 포함하지 않습니다."}</p>
+      </section>
+
       <div className="actions">
-        <ShareResult
-          path="/grade"
-          heading="우리 부모님 장기요양등급 모의 계산 결과"
-          lines={[
-            `예상: ${result.grade} (모의 계산 · 참고용)`,
-            result.headline,
-            `준비하면 좋은 용품: ${result.categories.map((c) => categories[c].label).join(", ")}`,
-          ]}
-          questions={gradeQuestions}
-          answers={answers}
-          rate={rate}
-        />
+        <ShareText {...share} label="📩 계산기 공유 (카톡·문자)" />
         <BudgetLink categories={result.categories} />
         <OtherTools current="/grade" />
         <button className="link" onClick={retry}>
           다시 해보기
         </button>
       </div>
-      <ResultBar share={<ShareResult
-          compact
-          path="/grade"
-          heading="우리 부모님 장기요양등급 모의 계산 결과"
-          lines={[
-            `예상: ${result.grade} (모의 계산 · 참고용)`,
-            result.headline,
-            `준비하면 좋은 용품: ${result.categories.map((c) => categories[c].label).join(", ")}`,
-          ]}
-          questions={gradeQuestions}
-          answers={answers}
-          rate={rate}
-        />} budgetCategories={result.categories} />
+      <ResultBar share={<ShareText {...share} compact label="📩 계산기 공유" />} budgetCategories={result.categories} />
     </>
   );
 }
