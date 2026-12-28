@@ -30,7 +30,7 @@ export default function Partner() {
       <section className="hero">
         <p className="eyebrow">방문요양기관 선생님을 위한</p>
         <h1>복지용구 도우미</h1>
-        <p className="muted">수급자 가정에서 바로 쓰는 추천·점검 도구와, 자주 찾는 한도 정보를 모았어요. 결과는 보호자 카톡으로 바로 보낼 수 있어요.</p>
+        <p className="muted">수급자 가정에서 바로 쓰는 추천·점검 도구와, 자주 찾는 한도 정보를 모았어요. 낙상 점검표 링크를 보내면 보호자가 자기 휴대폰에서 직접 점검할 수 있어요.</p>
         <Link href="/check" className="hero-banner">
           <span>
             <strong>첫 방문이라면</strong>
