@@ -51,6 +51,26 @@ assert.equal(p.productsFor('electricBed',1)[0].name,'NY(S)-II');
 assert.equal(p.productsFor('electricBed',2)[1].name,'천년BED ST-30');
 assert.equal(data.filter(p=>p.name==='천년BED ST-30').length,1);
 assert.equal(p.productsFor('wheelchair',1)[0].name,'MIRAGE7(22D)-B');
+assert.deepEqual(p.productsFor('walker',20).map(x=>x.name),['WAG02','스피릿X4']);
+assert(data.filter(x=>x.category==='walker').length>2,'other handled walkers remain in the catalog');
+for(const months of [3,6,12]) {
+  assert.deepEqual(budget.modelChoices('walker',months).map(l=>l.product.name),['스피릿X4','WAG02']);
+  for(const amount of [300000,500000,1000000,1600000])for(const withQty of [false,true]) {
+    const result=budget.buildPlans(['walker'],months,amount,withQty);
+    for(const plan of result.plans)for(const line of plan.lines)assert(['m1321','M06090217502'].includes(line.product.id));
+  }
+}
+assert.deepEqual(budget.activePins({walker:'m1189'},3),{},'old model links cannot bypass the walker preference');
+assert.deepEqual(p.primaryPicks([],100).filter(x=>x.category==='walker').map(x=>x.name),['WAG02']);
+assert.deepEqual(p.primaryPicks([],100,['M06090217502']).filter(x=>x.category==='walker').map(x=>x.name),['스피릿X4']);
+assert(!p.primaryPicks([],100,['M06090217502','m1321']).some(x=>x.category==='walker'),'no third walker fallback');
+const walkersOut=data.map(x=>['M06090217502','m1321'].includes(x.id)?{...x,buy:{...x.buy,soldOut:true}}:x);
+const outExports=load('src/data/products.ts',{...productImports,'./products.json':walkersOut});
+const outBudget=load('src/lib/budget.ts',{'@/data/products':outExports});
+assert.equal(outExports.categoryAvailability('walker'),'soldOut','only preferred walker stock controls budget availability');
+assert.equal(outExports.productsFor('walker').length,0);
+assert.equal(outBudget.modelChoices('walker',3).length,0);
+assert(!outExports.primaryPicks([],100).some(x=>x.category==='walker'));
 // Ledger monthly charges must not replace a mall purchase price or create a fake rental URL.
 const mattress=data.find(p=>p.name==='YH-0301');
 assert.equal(mattress.buy.price,253000);
