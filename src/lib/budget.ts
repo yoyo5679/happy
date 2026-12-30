@@ -9,7 +9,7 @@ export const groupPlan: Record<string, { core: CategoryKey[]; extra: CategoryKey
   bed: { core: ["electricBed", "pressureMattress", "positioning"], extra: ["pressureCushion"] },
   move: { core: ["walker", "cane"], extra: ["wheelchair", "ramp"] },
   bath: { core: ["bathChair", "portableToilet"], extra: ["simpleToilet", "incontinence", "bathtub"] },
-  safe: { core: ["safetyHandle", "antiSlipMat", "antiSlipSocks"], extra: ["wanderingSensor"] },
+  safe: { core: ["safetyHandle", "antiSlipMat", "antiSlipSocks"], extra: ["wanderingSensor", "oralCleaner"] },
 };
 
 export const groupKeys = categoryGroups.map((g) => g.key);
@@ -40,7 +40,7 @@ export type Plan = { tier: Tier; lines: Line[]; total: number };
 
 /** 품목의 비용: 구입은 정상가, 대여는 월 대여가 × 개월 수 */
 function cost(p: Product, months: number) {
-  if (p.buy && !p.buy.soldOut) return { rental: false, unit: p.buy.price, qty: 1, cost: p.buy.price };
+  if (p.buy && !p.buy.soldOut && Number.isFinite(p.buy.price) && p.buy.price > 0) return { rental: false, unit: p.buy.price, qty: 1, cost: p.buy.price };
   const m = p.rent!.price;
   return { rental: true, monthly: m, unit: m * months, qty: 1, cost: m * months };
 }

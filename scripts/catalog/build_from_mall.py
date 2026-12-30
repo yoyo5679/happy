@@ -14,7 +14,13 @@ from PIL import Image
 from stock_overrides import apply_stock_overrides, load_stock_overrides
 from history_products import retain_primary
 
-xlsx, catalog_path, out = sys.argv[1], sys.argv[2], sys.argv[3]
+args = sys.argv[1:]
+build_all = "--all" in args
+if build_all:
+    args.remove("--all")
+if len(args) != 3:
+    raise SystemExit("usage: build_from_mall.py mall.xlsx catalog.json out.json [--all]")
+xlsx, catalog_path, out = args
 
 CATS = {"구강세척기": "oralCleaner", "배회감지기": "wanderingSensor", "이동변기": "portableToilet", "목욕의자": "bathChair",
         "성인용보행기": "walker", "안전손잡이": "safetyHandle", "간이변기": "simpleToilet", "미끄럼방지매트": "antiSlipMat",
@@ -142,7 +148,7 @@ def save_local(p):
 selection_path = Path(__file__).resolve().parents[2] / "src/data/primary-product-ids.json"
 stock_overrides = load_stock_overrides()
 result = [apply_stock_overrides(p, stock_overrides) for p in result]
-if selection_path.exists():
+if selection_path.exists() and not build_all:
     # A fresh mall export must not silently restore models outside the primary range.
     selected_ids = json.loads(selection_path.read_text())
     result = retain_primary(result, selected_ids)
@@ -151,7 +157,7 @@ for p in result:
     save_local(p)
 
 order = list(CATS.values())
-if not selection_path.exists():
+if not selection_path.exists() or build_all:
     result.sort(key=lambda p: (order.index(p["category"]), all(v["soldOut"] for v in (p.get("rent"), p.get("buy")) if v)))
 with open(out, "w", encoding="utf-8") as f:
     f.write("[\n" + ",\n".join(json.dumps(x, ensure_ascii=False) for x in result) + "\n]\n")
