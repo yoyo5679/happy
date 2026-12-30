@@ -2,6 +2,7 @@
 // 가격은 쇼핑몰 급여가/월 대여가이며, 본인부담금은 부담률을 곱해 10원 미만 절사합니다.
 import data from "./products.json";
 import handledIds from "./primary-product-ids.json";
+import salesRanking from "./recommendation-models.json";
 import { site } from "@/config/site";
 
 export type CategoryKey =
@@ -85,9 +86,7 @@ export const hasAvailablePrice = (p: Product) => [p.rent, p.buy].some((l) => l &
 export const isSoldOut = (p: Product) => !!(p.rent || p.buy) && [p.rent, p.buy].every((l) => !l || l.soldOut);
 
 /** 운영자가 지정한 품목별 추천 범위. 카탈로그의 판매 이력과 추천 후보를 구분합니다. */
-export const recommendationModels: Partial<Record<CategoryKey, string[]>> = {
-  walker: ["M06090217502", "m1321"], // WAG02, 스피릿X4
-};
+export const recommendationModels: Partial<Record<CategoryKey, string[]>> = salesRanking;
 const matchesRecommendation = (p: Product) => !recommendationModels[p.category] || recommendationModels[p.category]!.includes(p.id);
 export const canRecommend = (p: Product) => handled.has(p.id) && matchesRecommendation(p) && hasAvailablePrice(p);
 
@@ -108,39 +107,39 @@ export function primaryListing(p: Product): Listing | undefined {
   return [p.rent, p.buy].find((l) => l && !l.soldOut && Number.isFinite(l.price) && l.price > 0);
 }
 
-/** 사진 있는 고단가 모델을 품목별 하나씩. NY(S)-II는 항상 첫 번째 후보입니다. */
-export function primaryPicks(exclude: CategoryKey[] = [], limit = 6, failedImages: string[] = []): Product[] {
-  const seen = new Set<CategoryKey>(exclude);
-  const candidates = products.filter((p) => p.img && canRecommend(p) && !failedImages.includes(p.id)
-    // 가느다란 기둥 사진은 작은 주력 카드에서 식별이 어려워 제외합니다. 전체 상품에는 유지합니다.
-    && p.id !== "F18031082101");
-  candidates.sort((a, b) => Number(b.id === "S03090200002") - Number(a.id === "S03090200002")
-    || primaryListing(b)!.price - primaryListing(a)!.price);
-  return candidates.filter((p) => {
-    if (seen.has(p.category)) return false;
-    seen.add(p.category);
-    return true;
-  }).slice(0, Math.max(0, limit));
+/** 품목별 판매 순위. 순위가 제공되지 않은 품목은 기존 상품 순서를 사용합니다. */
+export function productsFor(category: CategoryKey, limit = 3): Product[] {
+  const available = products.filter((p) => p.category === category && canRecommend(p));
+  const ranking = recommendationModels[category];
+  if (!ranking) return available.slice(0, limit);
+
+  const byId = new Map(available.map((p) => [p.id, p]));
+  return ranking.flatMap((id) => {
+    const product = byId.get(id);
+    return product ? [product] : [];
+  }).slice(0, limit);
 }
 
-/** 결과 화면에 먼저 보여줄 상품 (id). 미지정 품목은 주력상품 순서로 노출. */
-export const featured: Partial<Record<CategoryKey, string[]>> = {
-  walker: recommendationModels.walker,
-};
+/** 품목별 상위 모델을 골라 사진과 가격이 있는 주력 카드로 표시합니다. */
+export function primaryPicks(exclude: CategoryKey[] = [], limit = 6, failedImages: string[] = []): Product[] {
+  const candidates = (Object.keys(categories) as CategoryKey[])
+    .filter((category) => !exclude.includes(category))
+    .flatMap((category) => {
+      const product = productsFor(category, products.length)
+        .find((p) => p.img && !failedImages.includes(p.id));
+      return product ? [product] : [];
+    });
 
-export function productsFor(category: CategoryKey, limit = 3): Product[] {
-  const all = products.filter((p) => p.category === category && canRecommend(p));
-  const pick = featured[category] ?? [];
-  const head = pick.map((id) => all.find((p) => p.id === id)).filter((p): p is Product => !!p);
-  return [...head, ...all.filter((p) => !pick.includes(p.id))].slice(0, limit);
+  return candidates.sort((a, b) => Number(b.id === "S03090200002") - Number(a.id === "S03090200002")
+    || primaryListing(b)!.price - primaryListing(a)!.price)
+    .slice(0, Math.max(0, limit));
 }
 
 /** 기둥형 안전손잡이 (바닥~천장 고정, 높이 170cm 이상) — 가가온 카탈로그 2026 22~24쪽 */
 const POLE_HANDLE_NAMES = ["CD-10", "CV300S", "CV300", "CV100", "ASH-201", "ASH-211", "ASH-212", "MSP-0005", "DGP-0005", "CV200"];
 export function poleHandles(limit = 2): Product[] {
-  return products
-    .filter((p) => p.category === "safetyHandle" && POLE_HANDLE_NAMES.includes(p.name) && hasAvailablePrice(p))
-    .sort((a, b) => Number(isSoldOut(a)) - Number(isSoldOut(b)) || POLE_HANDLE_NAMES.indexOf(a.name) - POLE_HANDLE_NAMES.indexOf(b.name))
+  return productsFor("safetyHandle", products.length)
+    .filter((p) => POLE_HANDLE_NAMES.includes(p.name))
     .slice(0, limit);
 }
 export const POLE_HANDLE_URL = "https://happycaremall.com/grab-bar-pole";

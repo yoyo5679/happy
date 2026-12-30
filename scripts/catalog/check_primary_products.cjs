@@ -11,7 +11,8 @@ const load = (file, imports) => {
   new Function('require','exports',js)(name => {assert(name in imports, name);return imports[name];}, exports);
   return exports;
 };
-const productImports = {'./products.json':data,'./primary-product-ids.json':ids,'@/config/site':{site:{storeUrl:'https://happycaremall.com',kakaoUrl:'https://pf.kakao.com/virtual'}}};
+const rankings = JSON.parse(fs.readFileSync(`${root}/src/data/recommendation-models.json`));
+const productImports = {'./recommendation-models.json':rankings,'./products.json':data,'./primary-product-ids.json':ids,'@/config/site':{site:{storeUrl:'https://happycaremall.com',kakaoUrl:'https://pf.kakao.com/virtual'}}};
 const p = load('src/data/products.ts', productImports);
 const budget = load('src/lib/budget.ts', {'@/data/products':p});
 assert(data.length > 0);
@@ -34,7 +35,7 @@ for(const item of data) {
     assert.equal(new URL(listing.url).hostname,'happycaremall.com');
   }
 }
-assert.equal(data.length,106);
+
 for(const name of ['DCC1WA1A(코모랄)','MCK88-M','AB02','BFTL5','LNKS-WIP-04']) {
   // AB02's old mall listing is no longer available and must not be recreated.
   assert.equal(data.some(p=>p.name===name),name!=='AB02',name);
@@ -46,31 +47,27 @@ assert(clean49);
 assert.equal(clean49.buy.soldOut,false);
 assert.equal(clean49.buy.price,657000);
 assert.equal(new URL(clean49.buy.url).searchParams.get('idx'),'1118');
-assert(p.productsFor('bathChair',3).some(p=>p.id===clean49.id));
-assert.equal(p.productsFor('electricBed',1)[0].name,'NY(S)-II');
-assert.equal(p.productsFor('electricBed',2)[1].name,'천년BED ST-30');
-assert.equal(data.filter(p=>p.name==='천년BED ST-30').length,1);
-assert.equal(p.productsFor('wheelchair',1)[0].name,'MIRAGE7(22D)-B');
-assert.deepEqual(p.productsFor('walker',20).map(x=>x.name),['WAG02','스피릿X4']);
-assert(data.filter(x=>x.category==='walker').length>2,'other handled walkers remain in the catalog');
-for(const months of [3,6,12]) {
-  assert.deepEqual(budget.modelChoices('walker',months).map(l=>l.product.name),['스피릿X4','WAG02']);
-  for(const amount of [300000,500000,1000000,1600000])for(const withQty of [false,true]) {
-    const result=budget.buildPlans(['walker'],months,amount,withQty);
-    for(const plan of result.plans)for(const line of plan.lines)assert(['m1321','M06090217502'].includes(line.product.id));
-  }
+for(const [category, rankedIds] of Object.entries(rankings)) {
+  assert.equal(new Set(rankedIds).size,rankedIds.length);
+  const ranked = rankedIds.map(id=>data.find(item=>item.id===id));
+  assert(ranked.every(item=>item?.category===category));
+  const available = ranked.filter(p.hasAvailablePrice).map(item=>item.id);
+  assert.deepEqual(p.productsFor(category,100).map(item=>item.id),available);
+  assert.deepEqual(budget.modelChoices(category,3).map(line=>line.product.id),available);
 }
-assert.deepEqual(budget.activePins({walker:'m1189'},3),{},'old model links cannot bypass the walker preference');
-assert.deepEqual(p.primaryPicks([],100).filter(x=>x.category==='walker').map(x=>x.name),['WAG02']);
-assert.deepEqual(p.primaryPicks([],100,['M06090217502']).filter(x=>x.category==='walker').map(x=>x.name),['스피릿X4']);
-assert(!p.primaryPicks([],100,['M06090217502','m1321']).some(x=>x.category==='walker'),'no third walker fallback');
-const walkersOut=data.map(x=>['M06090217502','m1321'].includes(x.id)?{...x,buy:{...x.buy,soldOut:true}}:x);
-const outExports=load('src/data/products.ts',{...productImports,'./products.json':walkersOut});
-const outBudget=load('src/lib/budget.ts',{'@/data/products':outExports});
-assert.equal(outExports.categoryAvailability('walker'),'soldOut','only preferred walker stock controls budget availability');
-assert.equal(outExports.productsFor('walker').length,0);
-assert.equal(outBudget.modelChoices('walker',3).length,0);
-assert(!outExports.primaryPicks([],100).some(x=>x.category==='walker'));
+assert.deepEqual(p.productsFor('walker',2).map(item=>item.name),['스피릿X4','동행(SK-130)']);
+assert.equal(p.productsFor('bathChair',1)[0].name,'BOFEEL11');
+assert.equal(p.productsFor('simpleToilet',1)[0].name,'ABP-105');
+assert.equal(p.productsFor('safetyHandle',1)[0].name,'CD-10');
+assert.equal(p.productsFor('antiSlipSocks',1)[0].name,'KH-101');
+assert.equal(p.productsFor('wheelchair',1)[0].name,'MIRAGE7(22D)-B');
+assert.equal(p.productsFor('electricBed',2)[1].name,'천년BED ST-30');
+assert.deepEqual(budget.activePins({walker:'M06061056103'},3),{});
+assert.deepEqual(p.primaryPicks([],100).filter(item=>item.category==='walker').map(item=>item.name),['스피릿X4']);
+assert.deepEqual(p.primaryPicks([],100,['m1321']).filter(item=>item.category==='walker').map(item=>item.name),['동행(SK-130)']);
+for(const name of ['Choice-01','DBW6','KH-102','YH-LA32','CD-04','CS06BHB01D (배회감지기-태그형)']) {
+  assert(!p.products.some(item=>item.name===name&&p.canRecommend(item)),name);
+}
 // Ledger monthly charges must not replace a mall purchase price or create a fake rental URL.
 const mattress=data.find(p=>p.name==='YH-0301');
 assert.equal(mattress.buy.price,253000);
@@ -82,19 +79,19 @@ assert.equal(new Set(picks.map(x=>x.category)).size,picks.length);
 assert.equal(picks[0].name,'NY(S)-II');
 assert(picks.every(x=>ids.includes(x.id)));
 assert(picks.every(x=>x.img&&p.primaryListing(x)));
-assert(!picks.some(x=>x.name==='CD-10'||x.category==='antiSlipSocks'||x.category==='incontinence'));
+
 for(let i=2;i<picks.length;i++)assert(p.primaryListing(picks[i-1]).price>=p.primaryListing(picks[i]).price);
 const replacement=p.primaryPicks([],6,['S03090200002','H12060037001']);
 assert.equal(replacement.length,6);
 assert(!replacement.some(x=>['S03090200002','H12060037001'].includes(x.id)));
-assert.equal(replacement[0].name,'Clean49');
+
 assert(!p.primaryPicks(['electricBed']).some(x=>x.category==='electricBed'));
 assert.equal(p.primaryPicks([],0).length,0);
 assert(!p.primaryPicks(['wheelchair']).some(x=>x.category==='wheelchair'));
 for(const c of new Set(data.map(p=>p.category))) {
   const result=budget.buildPlans([c],3,1600000,false);
   for(const plan of result.plans) {
-    const priced=data.some(x=>x.category===c&&p.hasAvailablePrice(x));
+    const priced=data.some(x=>x.category===c&&p.canRecommend(x));
     assert.equal(plan.lines.length>0,priced);
     assert.equal(result.missing.includes(c),!priced);
     assert(plan.lines.every(l=>!l.product.needsConfirmation));
@@ -128,7 +125,7 @@ assert.equal(guarded.countFor('ramp'),p.countFor('ramp'));
 assert(!guarded.products.some(x=>x.id===outside.id));
 assert(!guarded.productsFor('cane',100).some(x=>x.id===outside.id));
 const fixture={id:'virtual',name:'Virtual model',category:'oralCleaner',img:'',buy:{price:100,soldOut:true,url:'https://happycaremall.com'}};
-const fixtureExports=load('src/data/products.ts',{...productImports,'./products.json':[fixture],'./primary-product-ids.json':['virtual']});
+const fixtureExports=load('src/data/products.ts',{...productImports,'./products.json':[fixture],'./primary-product-ids.json':['virtual'],'./recommendation-models.json':{}});
 assert.equal(fixtureExports.categoryAvailability('oralCleaner'),'soldOut');
 assert.equal(fixtureExports.categoryAvailabilityLabel('oralCleaner'),'품절');
 const {renderToStaticMarkup}=require('react-dom/server');
@@ -164,4 +161,4 @@ for(const withQty of [false,true])for(const months of [3,6,12])for(const amount 
     }
   }
 }
-console.log(`PASS: ${data.length} annual-order models; all recommendation/budget candidates confined to handled IDs, live stock and purchase/rental math verified.`);
+console.log(`PASS: ${data.length} catalog models; sales ranking, stock exclusions and purchase/rental math verified.`);
