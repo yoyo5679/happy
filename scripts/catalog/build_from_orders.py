@@ -21,6 +21,9 @@ ORDER_ALIASES = {
     "CS06BHB01D": "CS06BHB01D (배회감지기-태그형)",
     # Colour options of the same mall model (idx=1350), not a different model number.
     "실버카단비(오션블루, 버건디)": "실버카 단비",
+    # The public pages keep these exact model identifiers and add product descriptions.
+    "YH-801(남성용)": "YH-801",
+    "PN-L4152101D 뉴클리어 (신형 원터치)": "PN-L4152101D",
 }
 LISTING_KINDS = {"구입": ("buy",), "대여": ("rent",), "구입 또는 대여": ("buy", "rent")}
 NON_SALES = {"회수", "반품", "취소", "주문취소"}
