@@ -1,4 +1,4 @@
-import { categoryGroups, copay, hasAvailablePrice, products, type CategoryKey, type Product } from "@/data/products";
+import { categoryGroups, copay, canRecommend, products, type CategoryKey, type Product } from "@/data/products";
 
 // 예산(160만원 한도 중 쓸 금액, 정상가 기준)에 맞춰 금액대별 세트를 짭니다.
 
@@ -51,7 +51,7 @@ export type Pins = Partial<Record<CategoryKey, string>>;
 /** 품목의 담을 수 있는 모델 (품절 제외, 싼 순서) */
 export function modelChoices(category: CategoryKey, months: number): Line[] {
   return products
-    .filter((p) => p.category === category && hasAvailablePrice(p))
+    .filter((p) => p.category === category && canRecommend(p))
     .map((p) => ({ category, product: p, ...cost(p, months) }))
     .sort((a, b) => a.cost - b.cost);
 }

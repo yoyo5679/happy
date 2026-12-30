@@ -84,9 +84,16 @@ export const products = (data as Product[]).filter((p) => handled.has(p.id) && !
 export const hasAvailablePrice = (p: Product) => [p.rent, p.buy].some((l) => l && !l.soldOut && Number.isFinite(l.price) && l.price > 0);
 export const isSoldOut = (p: Product) => !!(p.rent || p.buy) && [p.rent, p.buy].every((l) => !l || l.soldOut);
 
+/** 운영자가 지정한 품목별 추천 범위. 카탈로그의 판매 이력과 추천 후보를 구분합니다. */
+export const recommendationModels: Partial<Record<CategoryKey, string[]>> = {
+  walker: ["M06090217502", "m1321"], // WAG02, 스피릿X4
+};
+const matchesRecommendation = (p: Product) => !recommendationModels[p.category] || recommendationModels[p.category]!.includes(p.id);
+export const canRecommend = (p: Product) => handled.has(p.id) && matchesRecommendation(p) && hasAvailablePrice(p);
+
 /** 후보 없음과 실제 품절을 구분합니다. 거래 이력만으로 현재 재고를 추정하지 않습니다. */
 export function categoryAvailability(category: CategoryKey): "available" | "confirmation" | "unlisted" | "soldOut" {
-  const models = products.filter((p) => p.category === category);
+  const models = products.filter((p) => p.category === category && matchesRecommendation(p));
   if (models.some(hasAvailablePrice)) return "available";
   if (!models.length) return "unlisted";
   return models.every(isSoldOut) ? "soldOut" : "confirmation";
@@ -104,7 +111,7 @@ export function primaryListing(p: Product): Listing | undefined {
 /** 사진 있는 고단가 모델을 품목별 하나씩. NY(S)-II는 항상 첫 번째 후보입니다. */
 export function primaryPicks(exclude: CategoryKey[] = [], limit = 6, failedImages: string[] = []): Product[] {
   const seen = new Set<CategoryKey>(exclude);
-  const candidates = products.filter((p) => p.img && hasAvailablePrice(p) && !failedImages.includes(p.id)
+  const candidates = products.filter((p) => p.img && canRecommend(p) && !failedImages.includes(p.id)
     // 가느다란 기둥 사진은 작은 주력 카드에서 식별이 어려워 제외합니다. 전체 상품에는 유지합니다.
     && p.id !== "F18031082101");
   candidates.sort((a, b) => Number(b.id === "S03090200002") - Number(a.id === "S03090200002")
@@ -118,11 +125,11 @@ export function primaryPicks(exclude: CategoryKey[] = [], limit = 6, failedImage
 
 /** 결과 화면에 먼저 보여줄 상품 (id). 미지정 품목은 주력상품 순서로 노출. */
 export const featured: Partial<Record<CategoryKey, string[]>> = {
-  // electricBed: ["S03090200002"],
+  walker: recommendationModels.walker,
 };
 
 export function productsFor(category: CategoryKey, limit = 3): Product[] {
-  const all = products.filter((p) => p.category === category && hasAvailablePrice(p));
+  const all = products.filter((p) => p.category === category && canRecommend(p));
   const pick = featured[category] ?? [];
   const head = pick.map((id) => all.find((p) => p.id === id)).filter((p): p is Product => !!p);
   return [...head, ...all.filter((p) => !pick.includes(p.id))].slice(0, limit);
