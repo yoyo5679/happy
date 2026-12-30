@@ -1,6 +1,7 @@
-// 상품 데이터: 제품관리대장과 해피케어몰 등록 상품을 대조한 주력상품 (products.json)
+// 상품 데이터: 1년 주문서의 취급 모델과 해피케어몰 등록 상품을 대조한 추천 범위
 // 가격은 쇼핑몰 급여가/월 대여가이며, 본인부담금은 부담률을 곱해 10원 미만 절사합니다.
 import data from "./products.json";
+import handledIds from "./primary-product-ids.json";
 import { site } from "@/config/site";
 
 export type CategoryKey =
@@ -57,7 +58,7 @@ export const categoryGroups: { key: string; label: string; emoji: string; items:
   { key: "bed", label: "침상·욕창", emoji: "🛏️", items: ["electricBed", "pressureMattress", "pressureCushion", "positioning"] },
   { key: "move", label: "이동·보행", emoji: "🦯", items: ["walker", "cane", "wheelchair", "ramp"] },
   { key: "bath", label: "목욕·화장실", emoji: "🛁", items: ["bathChair", "bathtub", "portableToilet", "simpleToilet", "incontinence"] },
-  { key: "safe", label: "낙상·안전", emoji: "🛡️", items: ["safetyHandle", "antiSlipMat", "antiSlipSocks", "wanderingSensor"] },
+  { key: "safe", label: "안전·위생", emoji: "🛡️", items: ["safetyHandle", "antiSlipMat", "antiSlipSocks", "wanderingSensor", "oralCleaner"] },
 ];
 
 export type Product = {
@@ -74,10 +75,11 @@ export type Product = {
   needsConfirmation?: boolean;
 };
 
-// 관리대장의 등장 빈도 순. 반복 대여 기록은 판매 수량을 뜻하지 않습니다.
+// 주문서의 등장 빈도 순. 합쳐진 주문 수량과 반복 대여 기록을 판매 수량으로 표시하지 않습니다.
 // 구입/대여 가격·상품 URL·치수 연결용 ID는 쇼핑몰 등록 데이터를 유지합니다.
 // 대장에 이력이 있어도 쇼핑몰과 연결되지 않은 상담용 모델은 노출하지 않습니다.
-export const products = (data as Product[]).filter((p) => !p.needsConfirmation && !!(p.buy || p.rent));
+const handled = new Set(handledIds);
+export const products = (data as Product[]).filter((p) => handled.has(p.id) && !p.needsConfirmation && !!(p.buy || p.rent));
 
 export const hasAvailablePrice = (p: Product) => [p.rent, p.buy].some((l) => l && !l.soldOut && Number.isFinite(l.price) && l.price > 0);
 export const isSoldOut = (p: Product) => !!(p.rent || p.buy) && [p.rent, p.buy].every((l) => !l || l.soldOut);
@@ -120,7 +122,7 @@ export const featured: Partial<Record<CategoryKey, string[]>> = {
 };
 
 export function productsFor(category: CategoryKey, limit = 3): Product[] {
-  const all = products.filter((p) => p.category === category && !isSoldOut(p));
+  const all = products.filter((p) => p.category === category && hasAvailablePrice(p));
   const pick = featured[category] ?? [];
   const head = pick.map((id) => all.find((p) => p.id === id)).filter((p): p is Product => !!p);
   return [...head, ...all.filter((p) => !pick.includes(p.id))].slice(0, limit);
@@ -130,7 +132,7 @@ export function productsFor(category: CategoryKey, limit = 3): Product[] {
 const POLE_HANDLE_NAMES = ["CD-10", "CV300S", "CV300", "CV100", "ASH-201", "ASH-211", "ASH-212", "MSP-0005", "DGP-0005", "CV200"];
 export function poleHandles(limit = 2): Product[] {
   return products
-    .filter((p) => p.category === "safetyHandle" && POLE_HANDLE_NAMES.includes(p.name))
+    .filter((p) => p.category === "safetyHandle" && POLE_HANDLE_NAMES.includes(p.name) && hasAvailablePrice(p))
     .sort((a, b) => Number(isSoldOut(a)) - Number(isSoldOut(b)) || POLE_HANDLE_NAMES.indexOf(a.name) - POLE_HANDLE_NAMES.indexOf(b.name))
     .slice(0, limit);
 }

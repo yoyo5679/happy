@@ -11,7 +11,8 @@ const load = (file, imports) => {
   new Function('require','exports',js)(name => {assert(name in imports, name);return imports[name];}, exports);
   return exports;
 };
-const p = load('src/data/products.ts', {'./products.json':data,'@/config/site':{site:{storeUrl:'https://happycaremall.com',kakaoUrl:'https://pf.kakao.com/virtual'}}});
+const productImports = {'./products.json':data,'./primary-product-ids.json':ids,'@/config/site':{site:{storeUrl:'https://happycaremall.com',kakaoUrl:'https://pf.kakao.com/virtual'}}};
+const p = load('src/data/products.ts', productImports);
 const budget = load('src/lib/budget.ts', {'@/data/products':p});
 assert(data.length > 0);
 assert.equal(new Set(data.map(x=>x.id)).size,data.length);
@@ -33,8 +34,11 @@ for(const item of data) {
     assert.equal(new URL(listing.url).hostname,'happycaremall.com');
   }
 }
-assert(!data.some(p=>p.name==='DCC1WA1A(코모랄)'));
-assert.equal(data.length,47);
+assert.equal(data.length,106);
+for(const name of ['DCC1WA1A(코모랄)','MCK88-M','AB02','BFTL5','LNKS-WIP-04']) {
+  // AB02's old mall listing is no longer available and must not be recreated.
+  assert.equal(data.some(p=>p.name===name),name!=='AB02',name);
+}
 assert(data.every(p=>!p.needsConfirmation&&(p.buy||p.rent)));
 for(const name of ['WS950','WS900','에스쁘아','NY(M)-1300','JP3030','SJ-003','DBW6','DREAM','R-245SL','KQ-A3311']) assert(!data.some(p=>p.name===name),name);
 const clean49=data.find(p=>p.name==='Clean49');
@@ -44,7 +48,7 @@ assert.equal(clean49.buy.price,657000);
 assert.equal(new URL(clean49.buy.url).searchParams.get('idx'),'1118');
 assert(p.productsFor('bathChair',3).some(p=>p.id===clean49.id));
 assert.equal(p.productsFor('electricBed',1)[0].name,'NY(S)-II');
-assert.equal(data[2].name,'천년BED ST-30');
+assert.equal(p.productsFor('electricBed',2)[1].name,'천년BED ST-30');
 assert.equal(data.filter(p=>p.name==='천년BED ST-30').length,1);
 assert.equal(p.productsFor('wheelchair',1)[0].name,'MIRAGE7(22D)-B');
 // Ledger monthly charges must not replace a mall purchase price or create a fake rental URL.
@@ -56,7 +60,7 @@ const picks=p.primaryPicks();
 assert.equal(picks.length,6);
 assert.equal(new Set(picks.map(x=>x.category)).size,picks.length);
 assert.equal(picks[0].name,'NY(S)-II');
-assert.deepEqual(picks.map(x=>x.id),['S03090200002','H12060037001','m1118','m1321','T03030025009','F18030034016']);
+assert(picks.every(x=>ids.includes(x.id)));
 assert(picks.every(x=>x.img&&p.primaryListing(x)));
 assert(!picks.some(x=>x.name==='CD-10'||x.category==='antiSlipSocks'||x.category==='incontinence'));
 for(let i=2;i<picks.length;i++)assert(p.primaryListing(picks[i-1]).price>=p.primaryListing(picks[i]).price);
@@ -78,25 +82,33 @@ for(const c of new Set(data.map(p=>p.category))) {
     assert.equal(plan.total,plan.lines.reduce((sum,l)=>sum+l.cost,0));
   }
 }
-for(const category of ['ramp','pressureCushion','simpleToilet','bathtub']) {
-  assert.equal(p.categoryAvailability(category),'unlisted');
-  assert.equal(p.categoryAvailabilityLabel(category),'상품 확인');
+for(const category of ['ramp','pressureCushion','simpleToilet','positioning','oralCleaner']) {
+  assert.equal(p.categoryAvailability(category),'available');
+  assert(budget.groupOfCategory(category));
+  assert(p.productsFor(category).length>0);
 }
-assert.equal(p.productsFor('ramp').length,0);
+assert.equal(p.categoryAvailability('bathtub'),'unlisted');
+assert.equal(p.categoryAvailabilityLabel('bathtub'),'상품 확인');
+assert.equal(p.categoryAvailability('wanderingSensor'),'soldOut');
+assert.equal(p.productsFor('wanderingSensor').length,0);
+assert(p.poleHandles().every(x=>p.hasAvailablePrice(x)&&ids.includes(x.id)));
 assert.equal(p.isSoldOut({buy:{price:1,soldOut:true}}),true);
 assert.equal(p.isSoldOut({}),false);
 const mixed=budget.buildPlans(['ramp','bathtub','cane'],3,1600000,false);
-assert.deepEqual(mixed.missing,['ramp','bathtub']);
-assert(mixed.plans.every(x=>x.lines.length===1&&x.lines[0].category==='cane'&&Number.isFinite(x.total)));
+assert.deepEqual(mixed.missing,['bathtub']);
+assert(mixed.plans.every(x=>x.lines.length===2&&x.lines.every(l=>['ramp','cane'].includes(l.category))&&Number.isFinite(x.total)));
 const unknownId='virtual-unlinked';
 assert.deepEqual(budget.activePins({ramp:unknownId},3),{});
 const unlinked={id:unknownId,name:'Virtual unlinked model',category:'ramp',img:'',needsConfirmation:true};
-const guarded=load('src/data/products.ts',{'./products.json':[...data,unlinked],'@/config/site':{site:{kakaoUrl:'https://pf.kakao.com/virtual'}}});
+const outside={id:'outside-annual-history',name:'Not in annual orders',category:'cane',img:'',buy:{price:100,soldOut:false,url:'https://happycaremall.com'}};
+const guarded=load('src/data/products.ts',{...productImports,'./products.json':[...data,unlinked,outside]});
 assert.equal(guarded.products.length,data.length);
-assert.equal(guarded.productsFor('ramp').length,0);
-assert.equal(guarded.countFor('ramp'),0);
+assert.equal(guarded.productsFor('ramp').length,p.productsFor('ramp').length);
+assert.equal(guarded.countFor('ramp'),p.countFor('ramp'));
+assert(!guarded.products.some(x=>x.id===outside.id));
+assert(!guarded.productsFor('cane',100).some(x=>x.id===outside.id));
 const fixture={id:'virtual',name:'Virtual model',category:'oralCleaner',img:'',buy:{price:100,soldOut:true,url:'https://happycaremall.com'}};
-const fixtureExports=load('src/data/products.ts',{'./products.json':[fixture],'@/config/site':{site:{kakaoUrl:'https://pf.kakao.com/virtual'}}});
+const fixtureExports=load('src/data/products.ts',{...productImports,'./products.json':[fixture],'./primary-product-ids.json':['virtual']});
 assert.equal(fixtureExports.categoryAvailability('oralCleaner'),'soldOut');
 assert.equal(fixtureExports.categoryAvailabilityLabel('oralCleaner'),'품절');
 const {renderToStaticMarkup}=require('react-dom/server');
@@ -110,4 +122,26 @@ assert(html.includes('Virtual unlinked model')&&html.includes('가격·재고 �
 assert(!html.includes('품절')&&!html.includes('0원')&&!html.includes('<img'));
 const soldHtml=renderToStaticMarkup(React.createElement(ProductCard,{product:fixture,campaign:'test'}));
 assert(soldHtml.includes('품절'));
-console.log(`PASS: ${data.length} mall-linked models; unlinked candidates excluded, budget calculations and stock labels verified.`);
+// Every amount-based plan at several budgets/durations must remain inside the annual cohort.
+const activeCategories=[...new Set(data.filter(p.hasAvailablePrice).map(x=>x.category))];
+for(const months of [3,6,12])for(const amount of [300000,500000,1000000,1600000]) {
+  const result=budget.buildPlans(activeCategories,months,amount,false);
+  for(const plan of result.plans)for(const line of plan.lines){
+    assert(ids.includes(line.product.id));assert(p.hasAvailablePrice(line.product));
+    assert.equal(line.unit,line.rental?line.monthly*months:line.product.buy.price);
+    assert.equal(line.cost,line.unit*line.qty);
+  }
+}
+for(const withQty of [false,true])for(const months of [3,6,12])for(const amount of [300000,500000,1000000,1600000]) {
+  const result=budget.buildPlans(['electricBed','wheelchair','safetyHandle','positioning'],months,amount,withQty);
+  for(const plan of result.plans){
+    if(result.plans[0].total<=amount)assert(plan.total<=amount,'feasible sets fit the selected budget');
+    assert.equal(plan.total,plan.lines.reduce((s,l)=>s+l.cost,0));
+    for(const line of plan.lines){
+      assert(ids.includes(line.product.id));assert(p.hasAvailablePrice(line.product));
+      assert.equal(line.cost,line.unit*line.qty);
+      assert(line.qty<=(line.rental?1:budget.QTY_CAP[line.category]??1));
+    }
+  }
+}
+console.log(`PASS: ${data.length} annual-order models; all recommendation/budget candidates confined to handled IDs, live stock and purchase/rental math verified.`);

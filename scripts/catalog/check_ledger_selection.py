@@ -3,6 +3,7 @@ import unittest
 from build_from_ledger import select
 from stock_overrides import apply_stock_overrides
 from history_products import normalize, retain_primary
+from build_from_orders import order_lines, select_orders
 
 
 class LedgerSelection(unittest.TestCase):
@@ -98,6 +99,49 @@ class LedgerSelection(unittest.TestCase):
         self.assertEqual(result[0], sold)
         self.assertIn("buy", old)
         self.assertEqual(retain_primary([], ["missing"]), [])
+
+    def test_order_workbook_whitelists_product_fields_and_excludes_returns(self):
+        headers = ["일자", "대상", "품목명", "품목수량", "보호자성함", "구분", "메모", "배송상태"]
+        rows = [headers,
+                ["private-date", "PRIVATE CUSTOMER", "VIRTUAL-1", 7, "PRIVATE GUARDIAN", "구입", "PRIVATE NOTE", "배송대기"],
+                [None, None, "VIRTUAL-2", None, None, "구입", None, None],
+                [None, None, "RETURN-ONLY", 1, None, "대여", None, "회수"],
+                [None, None, "CANCELLED", 1, None, "구입", None, "취소"]]
+        class Sheet:
+            def iter_rows(self, **kwargs):
+                return iter(rows)
+        lines = list(order_lines(Sheet()))
+        self.assertEqual(lines, [{"model": "VIRTUAL-1", "kind": "구입"}, {"model": "VIRTUAL-2", "kind": "구입"}])
+        self.assertNotIn("PRIVATE", str(lines))
+        self.assertFalse(any("quantity" in line for line in lines))
+
+    def test_annual_orders_combine_confirmed_names_and_keep_mall_prices(self):
+        mall = [{"id": "bed", "name": "천년BED ST-30", "category": "electricBed", "img": "bed.webp",
+                 "rent": {"price": 76200, "soldOut": False}, "customer": "PRIVATE CUSTOMER"},
+                {"id": "one", "name": "VIRTUAL-1", "category": "cane", "buy": {"price": 100, "soldOut": True}},
+                {"id": "unhandled", "name": "VIRTUAL-10", "category": "cane", "buy": {"price": 100, "soldOut": False}}]
+        lines = [{"model": "VIRTUAL-1", "kind": "구입"}]*3
+        lines += [{"model": "천연BED ST-3", "kind": "대여"}]*2
+        lines += [{"model": "천년BED ST-30", "kind": "대여"}]*2
+        lines += [{"model": "VIRTUAL-100", "kind": "구입"}]
+        products, ids, report = select_orders(lines, mall)
+        self.assertEqual(ids, ["bed", "one"])
+        self.assertEqual(products[0]["rent"]["price"], 76200)
+        self.assertTrue(products[1]["buy"]["soldOut"])
+        self.assertEqual(report[-1]["status"], "not_matched")
+        self.assertNotIn("customer", products[0])
+        self.assertNotIn("occurrences", products[0])
+        self.assertNotIn("unhandled", ids)
+
+    def test_annual_orders_require_correct_listing_type_and_unambiguous_identity(self):
+        bed = {"id": "b", "name": "VIRTUAL-BED", "category": "electricBed", "rent": {"price": 100, "soldOut": False}}
+        products, ids, report = select_orders([{"model": "VIRTUAL-BED", "kind": "구입"}], [bed])
+        self.assertEqual(products, [])
+        self.assertEqual(report[0]["status"], "listing_type_mismatch")
+        with self.assertRaises(ValueError):
+            select_orders([{"model": "VIRTUAL-BED", "kind": "대여"}], [bed, bed])
+        with self.assertRaises(ValueError):
+            select_orders([], [bed])
 
 
 if __name__ == "__main__":
