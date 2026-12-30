@@ -1,4 +1,4 @@
-import { categoryGroups, copay, canRecommend, products, type CategoryKey, type Product } from "@/data/products";
+import { categoryGroups, copay, productsFor, products, type CategoryKey, type Product } from "@/data/products";
 
 // 예산(160만원 한도 중 쓸 금액, 정상가 기준)에 맞춰 금액대별 세트를 짭니다.
 
@@ -48,19 +48,17 @@ function cost(p: Product, months: number) {
 /** 고객이 직접 고른 모델 (품목 → 상품 id) */
 export type Pins = Partial<Record<CategoryKey, string>>;
 
-/** 품목의 담을 수 있는 모델 (품절 제외, 싼 순서) */
+/** 모델 변경 목록은 품목별 추천 순서로 보여 줍니다. */
 export function modelChoices(category: CategoryKey, months: number): Line[] {
-  return products
-    .filter((p) => p.category === category && canRecommend(p))
-    .map((p) => ({ category, product: p, ...cost(p, months) }))
-    .sort((a, b) => a.cost - b.cost);
+  return productsFor(category, products.length)
+    .map((p) => ({ category, product: p, ...cost(p, months) }));
 }
 
 /** 세트 계산에 쓸 후보: 고객이 고른 모델이 있으면 그 모델만 (품절이 되면 고른 것을 무시하고 추천으로) */
 function options(category: CategoryKey, months: number, pins: Pins = {}): Line[] {
   const all = modelChoices(category, months);
   const pinned = pins[category] && all.find((l) => l.product.id === pins[category]);
-  return pinned ? [pinned] : all;
+  return pinned ? [pinned] : all.sort((a, b) => a.cost - b.cost);
 }
 
 /** 실제로 적용되는 고른 모델 (품절 등으로 못 쓰는 것은 뺌) */
