@@ -8,7 +8,7 @@ function compile(file,imports={}){
 const site=compile('src/config/site.ts');
 const grade=compile('src/lib/grade.ts');
 const sharing=compile('src/lib/grade-share.ts',{'@/config/site':site});
-const generic=compile('src/lib/share.ts',{'./utm':{source:()=> 'synthetic-private-source'},'./grade-share':sharing});
+const generic=compile('src/lib/share.ts',{'./utm':{source:()=> 'synthetic-private-source'},'./grade-share':sharing,'./check-share':compile('src/lib/check-share.ts',{'@/config/site':site})});
 let active;
 const equal=(a,b)=>a&&b&&a.length===b.length&&a.every((x,i)=>Object.is(x,b[i]));
 const react={

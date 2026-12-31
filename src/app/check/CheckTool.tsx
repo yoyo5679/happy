@@ -6,16 +6,14 @@ import { CategoryGroup } from "@/components/CategoryGroup";
 import { RatePicker } from "@/components/RatePicker";
 import { ContactCta } from "@/components/ContactCta";
 import { ProductPicks } from "@/components/ProductPicks";
-import { ShareResult } from "@/components/ShareResult";
-import { SharedBanner } from "@/components/SharedBanner";
+import { ShareText } from "@/components/ShareText";
 import { OtherTools } from "@/components/OtherTools";
 import { BudgetLink } from "@/components/BudgetLink";
 import { ResultBar } from "@/components/ResultBar";
 import { QuickCost } from "@/components/QuickCost";
-import { categorySummary } from "@/data/products";
 import { checkAreas, checkItems, evaluateCheck, type CheckResult } from "@/lib/check";
 import type { Answers } from "@/lib/quiz";
-import { clearSharedParams, readSharedResult } from "@/lib/share";
+import { checkShare, discardLegacyCheckShare } from "@/lib/check-share";
 
 const LEVEL_TEXT = {
   높음: "낙상 위험이 높아요. 아래 1~2순위 용품은 바로 준비하시길 권해요.",
@@ -27,16 +25,8 @@ export function CheckTool() {
   const [answers, setAnswers] = useState<Answers>({});
   const [result, setResult] = useState<CheckResult | null>(null);
   const [rate, setRate] = useState(0.15);
-  const [shared, setShared] = useState(false);
-
   useEffect(() => {
-    const s = readSharedResult(checkItems);
-    if (s) {
-      setAnswers(s.answers);
-      if (s.rate !== null) setRate(s.rate);
-      setResult(evaluateCheck(s.answers));
-      setShared(true);
-    }
+    discardLegacyCheckShare();
     // 결과 화면에서 휴대폰 뒤로가기 → 점검표로
     const onPop = () => setResult(null);
     window.addEventListener("popstate", onPop);
@@ -54,13 +44,7 @@ export function CheckTool() {
   }
 
   function retry() {
-    if (shared) {
-      clearSharedParams();
-      setShared(false);
-      setResult(null);
-    } else {
-      window.history.back();
-    }
+    window.history.back();
     window.scrollTo(0, 0);
   }
 
@@ -108,7 +92,6 @@ export function CheckTool() {
 
   return (
     <>
-      {shared && <SharedBanner onRetry={retry} />}
       <section className={`card result risk-${result.level}`}>
         <p className="eyebrow">점검 결과</p>
         <p className="grade">낙상 위험 {result.level}</p>
@@ -132,29 +115,15 @@ export function CheckTool() {
       <ContactCta campaign="fall_check" />
 
       <div className="actions">
-        <ShareResult
-          path="/check"
-          heading={`가정 낙상 위험 점검 결과: 위험 ${result.level} (${result.count}개 해당)`}
-          lines={result.recs.map((r, i) => `${i + 1}. ${categorySummary(r.category, rate)}`)}
-          questions={checkItems}
-          answers={answers}
-          rate={rate}
-        />
+        <p className="muted small">점검표 첫 화면만 공유해요. 체크한 항목과 본인부담률은 보내지 않아요.</p>
+        <ShareText {...checkShare} label="📩 점검표 링크 공유 (카톡·문자)" />
         <BudgetLink categories={result.recs.map((r) => r.category)} />
         <OtherTools current="/check" />
         <button className="link" onClick={retry}>
           점검표로 돌아가기
         </button>
       </div>
-      <ResultBar share={<ShareResult
-          compact
-          path="/check"
-          heading={`가정 낙상 위험 점검 결과: 위험 ${result.level} (${result.count}개 해당)`}
-          lines={result.recs.map((r, i) => `${i + 1}. ${categorySummary(r.category, rate)}`)}
-          questions={checkItems}
-          answers={answers}
-          rate={rate}
-        />} budgetCategories={result.recs.map((r) => r.category)} />
+      <ResultBar share={<ShareText {...checkShare} compact label="📩 점검표 링크 공유" />} budgetCategories={result.recs.map((r) => r.category)} />
     </>
   );
 }

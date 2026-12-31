@@ -3,6 +3,7 @@
 import type { Answers, Question } from "./quiz";
 import { source } from "./utm";
 import { gradeShareUrl } from "./grade-share";
+import { checkShareUrl } from "./check-share";
 
 // 결과 공유 링크: 답변을 ?a=0123... (질문 순서대로 한 자리씩), 본인부담률을 ?r=15 로 담습니다.
 
@@ -40,7 +41,9 @@ export function resultUrl(path: string, questions: Question[], answers: Answers,
   const u = new URL(path, window.location.origin);
   // The grade calculator must never serialize a health questionnaire into a URL,
   // even if an older/generic share control calls this helper again.
-  if (u.pathname.replace(/\/+$/, "") === "/grade") return gradeShareUrl();
+  const route = u.pathname.replace(/\/+$/, "");
+  if (route === "/grade") return gradeShareUrl();
+  if (route === "/check") return checkShareUrl();
   u.searchParams.set("a", encodeAnswers(questions, answers));
   u.searchParams.set("r", String(Math.round(rate * 100)));
   const src = source();
